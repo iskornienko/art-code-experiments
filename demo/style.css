@@ -1,0 +1,153 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #f5f2e9;
+  color: #191916;
+  margin: auto;
+  width: 92%;
+  max-width: 1320px;
+  font: 16px Arial;
+}
+header,
+header strong,
+div,
+label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+header {
+  border-bottom: 2px solid;
+  padding: 16px 0;
+}
+strong {
+  font-size: 26px;
+  letter-spacing: -1px;
+}
+i {
+  font: 31px Arial;
+  color: #ce361a;
+}
+span,
+footer,
+small,
+nav button {
+  font: 12px monospace;
+  letter-spacing: 1px;
+}
+main {
+  display: grid;
+  grid-template-columns: 1fr 34%;
+  gap: 5%;
+  align-items: center;
+  padding: 26px 0;
+}
+section {
+  display: grid;
+  place-items: center;
+  background: #e8e4d9;
+  padding: 22px;
+}
+#print {
+  width: min(100%, 61vh);
+  box-shadow: 2px 5px 12px #0002;
+}
+aside {
+  max-width: 390px;
+}
+h1 {
+  font-size: clamp(38px, 5vw, 74px);
+  letter-spacing: -0.06em;
+  margin: 12px 0;
+  text-transform: capitalize;
+  line-height: 0.96;
+}
+small {
+  color: #bb321b;
+}
+p {
+  min-height: 40px;
+  line-height: 1.45;
+}
+label {
+  border-top: 1px solid #bbb7ab;
+  padding: 8px 0;
+  font-size: 14px;
+}
+input {
+  width: 48%;
+  accent-color: #cc3217;
+  background: none;
+  border: 1px solid #888;
+  font: 16px monospace;
+}
+button,
+a {
+  background: none;
+  color: inherit;
+  border: 0;
+  padding: 10px 0;
+  font: bold 14px Arial;
+  cursor: pointer;
+}
+button:hover,
+a:hover {
+  color: #ba371e;
+}
+#save {
+  background: #be3319;
+  color: white;
+  width: 100%;
+  padding: 15px;
+}
+footer {
+  border-top: 2px solid;
+  padding: 15px 0;
+}
+nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
+  gap: 15px;
+}
+nav canvas {
+  width: 100%;
+  display: block;
+  margin-bottom: 7px;
+}
+nav button {
+  text-align: left;
+}
+button[aria-current="true"] {
+  border-top: 4px solid #ce361a;
+  color: #b93114;
+}
+dialog {
+  max-width: 94vw;
+  max-height: 80vh;
+}
+pre {
+  overflow: auto;
+}
+a {
+  margin-left: 30px;
+}
+@media (max-width: 720px) {
+  main {
+    display: block;
+  }
+  aside {
+    max-width: none;
+    margin-top: 18px;
+  }
+  span {
+    display: none;
+  }
+  section {
+    padding: 10px;
+  }
+  #print {
+    width: min(100%, 45vh);
+  }
+}

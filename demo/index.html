@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>Form Studies / Ivan Kornienko</title
+  ><link rel="stylesheet" href="style.css" />
+  <header>
+    <strong><i>●◢</i> Form Studies</strong
+    ><span>IVAN KORNIENKO &nbsp; / &nbsp; 45-MINUTE EXPERIMENTS</span>
+  </header>
+  <main>
+    <section>
+      <canvas id="print" aria-label="Selected artwork"></canvas>
+    </section>
+    <aside>
+      <small id="number"></small>
+      <h1></h1>
+      <p></p>
+      <form>
+        <label
+          >Edition seed
+          <input name="seed" type="number" value="24" min="0" max="999999"
+        /></label>
+        <label
+          >Magnification
+          <input name="zoom" type="range" min="80" max="190" value="100"
+        /></label>
+        <label
+          >Rotation
+          <input name="angle" type="range" min="-45" max="45" value="0"
+        /></label>
+        <label
+          >Ink hue <input name="hue" type="range" min="0" max="360" value="0"
+        /></label>
+        <label>Paper <input name="paper" type="color" value="#faf8ec" /></label>
+      </form>
+      <div>
+        <button id="shuffle">New seed ↻</button
+        ><button id="reset">Original</button>
+      </div>
+      <button id="save">↓ &nbsp; 3000 × 3000 PNG</button>
+      <div>
+        <button id="share">Copy link</button
+        ><button id="read">View source</button>
+      </div>
+    </aside>
+  </main>
+  <footer>INDEX &nbsp; / &nbsp; SELECT A STUDY</footer>
+  <nav aria-label="All studies"></nav>
+  <dialog>
+    <button id="close">Close ×</button> <a download>Download sketch</a>
+    <pre></pre>
+  </dialog>
+  <script type="module" src="app.js"></script>
+</html>
