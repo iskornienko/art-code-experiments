@@ -2,7 +2,9 @@ import SimplexNoise from "simplex-noise";
 export const rule = "Recursively split the available land into smaller plots.";
 export const physics = "Heat expansion";
 export const parameter = { label: "Smallest lot", min: 4, max: 21, initial: 4 };
-export default function draw({ context, rng, time = 0, detail = 4 }) {
+export const gesture =
+  "Drag a block from its plot and release it to snap back.";
+export default function draw({ touch, context, rng, time = 0, detail = 4 }) {
   const noise = (next) => new SimplexNoise(next).noise2D(6, 0.9);
   function random() {
     const r = rng.noise ? rng.noise(noise) : noise(rng);
@@ -13,6 +15,14 @@ export default function draw({ context, rng, time = 0, detail = 4 }) {
     if (tW < minD || tH < minD) return;
     var w = Math.max(minD, tW * random());
     var h = Math.max(minD, tH * random());
+    const raised = p && p.x >= sX && p.x < sX + w && p.y >= sY && p.y < sY + h;
+    if (raised) {
+      context.save();
+      context.translate((p.dx - 5) * p.strength, (p.dy - 8) * p.strength);
+      context.shadowColor = "#1118";
+      context.shadowBlur = 9;
+      context.shadowOffsetY = 6;
+    }
     if (Math.abs(w - h) / w < 0.001 && Math.abs(w - h) / h < 0.001) {
       var clrs = ["#BDBF09", "#D96C06"];
       context.fillStyle = clrs[Math.floor(clrs.length * random())];
@@ -31,6 +41,7 @@ export default function draw({ context, rng, time = 0, detail = 4 }) {
         : 2;
       context.fillRect(sX + inset, sY + inset, w - 2 * inset, h - 2 * inset);
     }
+    if (raised) context.restore();
     if (rng() > 0.5) {
       recDraw(context, sX + w, sY + 0, tW - w, tH);
       recDraw(context, sX + 0, sY + h, w, tH - h);
@@ -40,6 +51,7 @@ export default function draw({ context, rng, time = 0, detail = 4 }) {
     }
     return;
   }
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {

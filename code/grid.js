@@ -2,13 +2,15 @@ import SimplexNoise from "simplex-noise";
 export const rule = "Repeat a short angular stroke along a measured grid.";
 export const physics = "Vanes in a travelling gust";
 export const parameter = { label: "Grid pitch", min: 20, max: 72, initial: 40 };
-export default function draw({ context, rng, time = 0, detail = 40 }) {
+export const gesture = "Sweep a vortex through the vanes.";
+export default function draw({ touch, context, rng, time = 0, detail = 40 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
     var r = simplex.noise2D(6, 0.9);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
@@ -30,6 +32,15 @@ export default function draw({ context, rng, time = 0, detail = 40 }) {
           ];
         context.save();
         context.translate(x * space, y * space);
+        if (p) {
+          const dx = p.x + p.dx - x * space,
+            dy = p.y + p.dy - y * space;
+          context.rotate(
+            p.strength *
+              Math.exp(-(dx * dx + dy * dy) / 17000) *
+              (2.8 + Math.sin(p.age * 5)),
+          );
+        }
         if (time)
           context.rotate(0.72 * Math.sin(2.5 * time - 0.55 * x - 0.25 * y));
         context.beginPath();
@@ -53,6 +64,15 @@ export default function draw({ context, rng, time = 0, detail = 40 }) {
           ];
         context.save();
         context.translate(x * space - space / 2, y * space - space / 20);
+        if (p) {
+          const dx = p.x + p.dx - x * space,
+            dy = p.y + p.dy - y * space;
+          context.rotate(
+            p.strength *
+              Math.exp(-(dx * dx + dy * dy) / 17000) *
+              (2.8 + Math.sin(p.age * 5)),
+          );
+        }
         if (time)
           context.rotate(0.72 * Math.sin(2.5 * time - 0.55 * x - 0.25 * y));
         context.beginPath();

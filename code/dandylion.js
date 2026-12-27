@@ -7,7 +7,9 @@ export const parameter = {
   max: 180,
   initial: 110,
 };
-export default function draw({ context, rng, time = 0, detail = 110 }) {
+export const gesture =
+  "Pull a black seed tuft away from the flower and release it.";
+export default function draw({ touch, context, rng, time = 0, detail = 110 }) {
   var random = rng;
   function random() {
     var simplex = new SimplexNoise(random);
@@ -21,6 +23,38 @@ export default function draw({ context, rng, time = 0, detail = 110 }) {
     var radHigh = 200;
     context.fillStyle = "white";
     context.fillRect(0, 0, width, height);
+    if (touch)
+      touch.pick = (x, y) => {
+        const nearest = touch.targets
+          .map((t) => ({ ...t, d: Math.hypot(x - t.x, y - t.y) }))
+          .sort((a, b) => a.d - b.d)[0];
+        if (!nearest || nearest.d > 25) return;
+        const seed = (touch.data[nearest.id] = {
+          x: nearest.x,
+          y: nearest.y,
+          angle: 0,
+        });
+        return {
+          move(u, v) {
+            seed.x = nearest.x + u - x;
+            seed.y = nearest.y + v - y;
+          },
+          end() {
+            let vy = 0;
+            touch.run(nearest.id, (dt) => {
+              vy += 340 * dt;
+              seed.y += vy * dt;
+              seed.angle += dt * 2;
+              seed.x += Math.cos(seed.angle * 3) * 26 * dt;
+              if (seed.y > 900) {
+                seed.y = 2000;
+                return false;
+              }
+              return true;
+            });
+          },
+        };
+      };
     function drawPuf(
       context,
       radHigh,
@@ -41,18 +75,36 @@ export default function draw({ context, rng, time = 0, detail = 110 }) {
             ((rad * rad) / 1600) *
             (Math.sin(2 * time + ang * 0.4) + 0.35 * Math.sin(5 * time + ang));
         var y = rad * Math.sin(ang);
+        const main = radHigh === 200;
+        const seed = main && touch?.data[repeat];
+        if (main && !seed)
+          touch?.targets.push({ x: 250 + x, y: 250 + y, id: repeat });
         context.save();
         context.translate(originX, originY);
         context.beginPath();
-        context.moveTo(0, 0);
+        if (seed) {
+          context.translate(seed.x - 250, seed.y - 250);
+          context.rotate(seed.angle);
+          context.translate(-x, -y);
+        }
+        if (seed) context.moveTo(x * 0.86, y * 0.86);
+        else context.moveTo(0, 0);
         context.lineTo(x, y);
         context.closePath();
         context.stroke();
         context.restore();
-        callback(x, y);
+        if (seed) {
+          context.save();
+          context.translate(seed.x, seed.y);
+          context.rotate(seed.angle);
+          context.translate(-250 - x, -250 - y);
+        }
+        callback(x, y, repeat);
+        if (seed) context.restore();
         repeat--;
       }
     }
+    const base = context.getTransform();
     drawPuf(
       context,
       radHigh,
@@ -61,7 +113,7 @@ export default function draw({ context, rng, time = 0, detail = 110 }) {
       height / 2,
       detail,
       "#ffc100",
-      function (x, y) {
+      function (x, y, detailIndex) {
         drawPuf(
           context,
           radHigh / 10,
@@ -71,6 +123,9 @@ export default function draw({ context, rng, time = 0, detail = 110 }) {
           10,
           "black",
           function (x, y) {
+            if (touch?.data[detailIndex]) context.save();
+            if (touch?.data[detailIndex]) context.setTransform(base);
+
             drawPuf(
               context,
               radHigh / 10,
@@ -79,8 +134,12 @@ export default function draw({ context, rng, time = 0, detail = 110 }) {
               height / 2 + y,
               3,
               "#ffc100",
-              function (x, y) {},
+              function () {},
             );
+            if (touch?.data[detailIndex]) {
+              context.restore();
+              context.strokeStyle = "#ffc100";
+            }
           },
         );
       },

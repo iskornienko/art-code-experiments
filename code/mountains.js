@@ -9,7 +9,8 @@ export const parameter = {
   max: 80,
   initial: 30,
 };
-export default function draw({ context, rng, time = 0, detail = 30 }) {
+export const gesture = "Pull upward to raise a fault through the foothills.";
+export default function draw({ touch, context, rng, time = 0, detail = 30 }) {
   let z;
 
   var rr = rng;
@@ -18,6 +19,7 @@ export default function draw({ context, rng, time = 0, detail = 30 }) {
     var r = simplex.noise2D(6, 0.9);
     return r;
   }
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
@@ -27,6 +29,13 @@ export default function draw({ context, rng, time = 0, detail = 30 }) {
       context.lineTo(0, 0);
       for (var x = 0; x < 50; x++) {
         var v = -1 * h + variance * random() * h;
+        if (p) {
+          const summit = touch.point(context, x * l, v);
+          v +=
+            p.strength *
+            (p.dy - 38) *
+            Math.exp(-(((summit.x - p.x) / 115) ** 2));
+        }
         if (x % 2 == 0 && x != 0) {
           var p1 = [(x - 1) * l, 0];
           var p2 = [x * l, v];

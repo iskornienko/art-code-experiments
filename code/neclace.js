@@ -2,7 +2,8 @@ import SimplexNoise from "simplex-noise";
 export const rule = "String circles of different radii along a path.";
 export const physics = "Pendulums of different lengths";
 export const parameter = { label: "Bead radius", min: 6, max: 50, initial: 30 };
-export default function draw({ context, rng, time = 0, detail = 30 }) {
+export const gesture = "Pull a strand of beads away from the arch.";
+export default function draw({ touch, context, rng, time = 0, detail = 30 }) {
   let y;
 
   var rr = rng;
@@ -11,6 +12,7 @@ export default function draw({ context, rng, time = 0, detail = 30 }) {
     var r = simplex.noise2D(6, 0.9);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
@@ -48,6 +50,15 @@ export default function draw({ context, rng, time = 0, detail = 30 }) {
           context.fillStyle = c + (width - dd[a] + 30) / width + ")";
           if (time)
             context.rotate(0.14 * Math.sin(time * Math.sqrt(700 / dd[a])));
+          if (p) {
+            const at = touch.point(context, x, y);
+            const f =
+              Math.exp(
+                -(((dd[a] - Math.hypot(p.x - 250, p.y - 500)) / 26) ** 2) -
+                  ((at.x - p.x) ** 2 + (at.y - p.y) ** 2) / 20000,
+              ) * p.strength;
+            context.translate(f * p.dx, f * (p.dy - 28));
+          }
           context.arc(x, y, rr[a], 0, Math.PI * 2, false);
           context.fill();
           context.closePath();

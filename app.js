@@ -125,6 +125,97 @@ var require_alea = __commonJS({
   }
 });
 
+// src/touch.js
+var Touch = class {
+  data = {};
+  tasks = /* @__PURE__ */ new Map();
+  frame(context) {
+    this.inverse = context.getTransform().inverse();
+    this.targets = [];
+    this.pick = null;
+  }
+  point(context, x = 0, y = 0) {
+    return this.inverse.transformPoint(
+      context.getTransform().transformPoint({ x, y })
+    );
+  }
+  run(key, step) {
+    this.tasks.set(key, step);
+  }
+  advance(dt) {
+    const n = Math.ceil(dt * 120);
+    for (let i = 0; i < n; i++)
+      for (const [key, step] of this.tasks)
+        if (!step(dt / n)) this.tasks.delete(key);
+  }
+  // Damped release shared by the elastic studies. Each sketch maps the
+  // pressure and displacement into its own geometry.
+  press(x, y) {
+    if (this.pick) return this.pick(x, y);
+    const p = this.pull = {
+      x,
+      y,
+      dx: 0,
+      dy: 0,
+      strength: 1,
+      age: 0,
+      held: true
+    };
+    this.run("pull", (dt) => {
+      p.age += dt;
+      if (p.held) return true;
+      p.release += dt;
+      p.strength = Math.exp(-4 * p.release) * Math.cos(10 * p.release);
+      if (p.release < 1.8) return true;
+      this.pull = null;
+    });
+    return {
+      move: (a, b) => {
+        p.dx = a - x;
+        p.dy = b - y;
+      },
+      end: () => {
+        p.release = 0;
+        p.held = false;
+      }
+    };
+  }
+};
+function bind(canvas, getTouch, wake2) {
+  let active;
+  function coords(e) {
+    const box = canvas.getBoundingClientRect();
+    const p = getTouch().inverse.transformPoint({
+      x: (e.clientX - box.left) * canvas.width / box.width,
+      y: (e.clientY - box.top) * canvas.height / box.height
+    });
+    return [p.x, p.y];
+  }
+  canvas.onpointerdown = (e) => {
+    if (e.button !== 0 || !e.isPrimary || active) return;
+    const [x, y] = coords(e);
+    if (x < 0 || x > 500 || y < 0 || y > 500) return;
+    const touch = getTouch(), drag = touch.press(x, y);
+    if (!drag) return;
+    active = { touch, drag, id: e.pointerId };
+    canvas.setPointerCapture(e.pointerId);
+    wake2();
+  };
+  canvas.onpointermove = (e) => {
+    if (active?.id !== e.pointerId || active.touch !== getTouch()) return;
+    active.drag.move?.(...coords(e));
+    wake2();
+  };
+  canvas.onlostpointercapture = canvas.onpointercancel = canvas.onpointerup = (e) => {
+    if (active?.id !== e.pointerId) return;
+    if (active.touch === getTouch()) {
+      active.drag.end?.();
+      wake2();
+    }
+    active = null;
+  };
+}
+
 // src/app.js
 var import_alea = __toESM(require_alea(), 1);
 
@@ -132,6 +223,7 @@ var import_alea = __toESM(require_alea(), 1);
 var buildings_exports = {};
 __export(buildings_exports, {
   default: () => draw,
+  gesture: () => gesture,
   parameter: () => parameter,
   physics: () => physics,
   rule: () => rule
@@ -1661,7 +1753,8 @@ var parameter = {
   max: 52,
   initial: 30
 };
-function draw({ context, rng, time = 0, detail = 30 }) {
+var gesture = "Tap a lit window to shatter the glass.";
+function draw({ touch, context, rng, time = 0, detail = 30 }) {
   var rr = rng;
   function random() {
     var simplex = new simplex_noise_default(rr);
@@ -1681,6 +1774,7 @@ function draw({ context, rng, time = 0, detail = 30 }) {
       context.beginPath();
       context.rect(h, v, w, height);
       context.fill();
+      touch?.targets.push({ left: h, top: v, w, shear });
       var wndws = 3 + Math.floor(random() * 5);
       for (var x = 0; x < height / g; x++) {
         context.save();
@@ -1692,8 +1786,25 @@ function draw({ context, rng, time = 0, detail = 30 }) {
         for (var y = 0; y < wndws; y++) {
           context.fillStyle = clw[Math.floor(random() * clw.length)];
           context.beginPath();
-          context.rect(y * bw / wndws + bw / 40, 0, bw / wndws - bw / 20, bh);
-          context.fill();
+          const left = y * bw / wndws + bw / 40, w2 = bw / wndws - bw / 20;
+          const id = [v, x, y].join("-");
+          touch?.targets.push({
+            id,
+            left: h + g / 3 + left,
+            top: v + x * g + g / 3,
+            w: w2,
+            h: bh,
+            shear
+          });
+          if (touch?.data[id]) {
+            context.save();
+            context.translate(left, 0);
+            glass(context, touch.data[id], w2, bh);
+            context.restore();
+          } else {
+            context.rect(left, 0, w2, bh);
+            context.fill();
+          }
         }
         context.restore();
       }
@@ -1705,6 +1816,22 @@ function draw({ context, rng, time = 0, detail = 30 }) {
     context.fillRect(0, 0, width, height);
     context.strokeStyle = "red";
     context.fillStyle = "#aaa";
+    if (touch)
+      touch.pick = (u, v) => {
+        if (Math.min(u, v, 500 - u, 500 - v) < 20) return;
+        const t = touch.targets.findLast((t2) => {
+          const x = u - (v - 500) * t2.shear - t2.left;
+          return x >= 0 && x < t2.w && v >= t2.top && v < t2.top + (t2.h ?? 500);
+        });
+        if (!t?.id || touch.data[t.id]) return;
+        const pane = touch.data[t.id] = {
+          x: u - (v - 500) * t.shear - t.left,
+          y: v - t.top,
+          age: 0
+        };
+        touch.run(t.id, (dt) => (pane.age += dt) < 1.6);
+        return {};
+      };
     drawBuilding(30);
     drawBuilding(170);
     drawBuilding(300);
@@ -1716,11 +1843,59 @@ function draw({ context, rng, time = 0, detail = 30 }) {
     context.fillRect(width - border, 0, border, height);
   }
 }
+function glass(c, p, w, h) {
+  const tint = c.fillStyle;
+  c.fillStyle = "#10111c";
+  c.fillRect(0, 0, w, h);
+  const rim = [
+    [0, 0],
+    [w * 0.31, 0],
+    [w * 0.78, 0],
+    [w, 0],
+    [w, h * 0.27],
+    [w, h * 0.81],
+    [w, h],
+    [w * 0.53, h],
+    [w * 0.14, h],
+    [0, h],
+    [0, h * 0.58],
+    [0, h * 0.21]
+  ];
+  for (let i = 0; i < rim.length; i++) {
+    const [x, y] = rim[i], [a, b] = rim[(i + 1) % rim.length];
+    const dx = (x + a) / 2 - p.x, dy = (y + b) / 2 - p.y;
+    const f = 0.56 + 0.22 * Math.sin(i * 21 + p.x);
+    c.fillStyle = tint;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(a, b);
+    c.lineTo(p.x + dx * f, p.y + dy * f);
+    c.fill();
+    const t = Math.max(0, p.age - 0.065 - 0.015 * (i % 4));
+    if (t > 1.4) continue;
+    c.save();
+    c.translate(p.x + dx * t * 4, p.y + (dy * 4 - 58) * t + 430 * t * t);
+    c.rotate(t * (i % 2 ? 5 : -6));
+    c.scale(Math.cos(t * (6 + i)), 1);
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.lineTo(x - p.x, y - p.y);
+    c.lineTo(a - p.x, b - p.y);
+    c.closePath();
+    c.globalAlpha = 0.84;
+    c.fill();
+    c.strokeStyle = t ? "#fff" : "#536070";
+    c.lineWidth = 0.65;
+    c.stroke();
+    c.restore();
+  }
+}
 
 // code/clip-squares.js
 var clip_squares_exports = {};
 __export(clip_squares_exports, {
   default: () => draw2,
+  gesture: () => gesture2,
   parameter: () => parameter2,
   physics: () => physics2,
   rule: () => rule2
@@ -1733,13 +1908,15 @@ var parameter2 = {
   max: 14,
   initial: 5
 };
-function draw2({ context, rng, time = 0, detail = 5 }) {
+var gesture2 = "Press a tile to flip it and set off a domino wave.";
+function draw2({ touch, context, rng, time = 0, detail = 5 }) {
   var rr = rng;
   function random() {
     var simplex = new simplex_noise_default(rr);
     var r = simplex.noise2D(6, 0.9);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     var clr = [
@@ -1761,6 +1938,15 @@ function draw2({ context, rng, time = 0, detail = 5 }) {
         let region = new Path2D();
         region.rect(0, 0, squareWidth, squareWidth);
         context.clip(region);
+        if (p) {
+          const delay = 0.09 * (Math.abs(x - Math.floor((p.x - 20) / squareWidth)) + Math.abs(y - Math.floor((p.y - 20) / squareWidth)));
+          const phase = Math.max(0, Math.min(1, (p.age - delay) * 2.5));
+          if (phase > 0 && phase < 1) {
+            context.translate(squareWidth / 2, 0);
+            context.scale(Math.cos(phase * Math.PI * 2), 1);
+            context.translate(-squareWidth / 2, 0);
+          }
+        }
         if (time) {
           const phase = (time * 0.75 + x * 0.17 + y * 0.23) % 1;
           const rise = 4 * phase * (1 - phase);
@@ -1826,6 +2012,7 @@ function draw2({ context, rng, time = 0, detail = 5 }) {
 var cranes_exports = {};
 __export(cranes_exports, {
   default: () => draw3,
+  gesture: () => gesture3,
   parameter: () => parameter3,
   physics: () => physics3,
   rule: () => rule3
@@ -1838,7 +2025,14 @@ var parameter3 = {
   initial: 115
 };
 var physics3 = "Suspended loads";
-function draw3({ context: c, rng, time = 0, detail = 115 }) {
+var gesture3 = "Grab a load, lift it to slacken the cable, then let go.";
+function draw3({
+  touch,
+  context: c,
+  rng,
+  time = 0,
+  detail = 115
+}) {
   c.fillStyle = "#7dabda";
   c.fillRect(0, 0, 500, 500);
   c.strokeStyle = "#15242e";
@@ -1872,15 +2066,88 @@ function draw3({ context: c, rng, time = 0, detail = 115 }) {
     c.fillRect(x - 55, top - 16, 27, 24);
     const length = detail * (0.68 + rng() * 0.5);
     const angle = time ? 0.22 * Math.sin(time * Math.sqrt(680 / length) + i) : 0;
-    const hook = x + 83 + length * Math.sin(angle), y = top + length * Math.cos(angle);
+    let hook = x + 83 + length * Math.sin(angle), y = top + length * Math.cos(angle);
+    const anchor = x + 83;
+    const body = touch?.data[i];
+    if (body) {
+      const blend = time && body.age ? Math.max(0, Math.min(1, (body.age - 2) / 4)) : 0;
+      const theta = Math.atan2(body.x, body.y) * (1 - blend) + angle * blend;
+      const radius = Math.hypot(body.x, body.y);
+      hook = anchor + radius * Math.sin(theta);
+      y = top + radius * Math.cos(theta);
+    }
+    touch?.targets.push({ i, anchor, top, hook, y, length });
     c.beginPath();
-    c.moveTo(x + 83, top);
-    c.lineTo(hook, y);
+    c.moveTo(anchor, top);
+    const slack = length - Math.hypot(hook - anchor, y - top);
+    if (slack > 0.1)
+      c.quadraticCurveTo(
+        (anchor + hook) / 2 + Math.sqrt(slack * length) * 0.5,
+        (top + y) / 2 + Math.sqrt(slack * length),
+        hook,
+        y
+      );
+    else c.lineTo(hook, y);
     c.stroke();
     c.fillStyle = ["#f8cb48", "#f8653f", "#f1faf5"][i];
     c.fillRect(hook - 19, y, 38, 27);
     c.strokeRect(hook - 19, y, 38, 27);
   }
+  if (touch)
+    touch.pick = (x, y) => {
+      const t = touch.targets.findLast(
+        (t2) => Math.abs(t2.hook - x) < 22 && y >= t2.y - 4 && y <= t2.y + 31
+      );
+      if (!t) return;
+      const { anchor, top, hook, length, i } = t;
+      const b = touch.data[i] = {
+        x: hook - anchor,
+        y: t.y - top,
+        vx: 0,
+        vy: 0
+      };
+      touch.tasks.delete(i);
+      let last = performance.now();
+      function constrain() {
+        const d = Math.hypot(b.x, b.y);
+        if (d <= length) return;
+        const nx = b.x / d, ny = b.y / d;
+        b.x = nx * length;
+        b.y = ny * length;
+        const out = Math.max(0, b.vx * nx + b.vy * ny);
+        b.vx -= out * nx;
+        b.vy -= out * ny;
+      }
+      return {
+        move(u, v) {
+          const dt = Math.max(0.016, (performance.now() - last) / 1e3);
+          last = performance.now();
+          const ox = b.x, oy = b.y;
+          b.x = hook - anchor + u - x;
+          b.y = t.y - top + v - y;
+          constrain();
+          b.vx = Math.max(-340, Math.min(340, (b.x - ox) / dt));
+          b.vy = Math.max(-340, Math.min(340, (b.y - oy) / dt));
+        },
+        end() {
+          if (performance.now() - last > 90) b.vx = b.vy = 0;
+          b.age = 0;
+          touch.run(i, (dt) => {
+            b.age += dt;
+            b.vy += 680 * dt;
+            b.vx *= Math.exp(-0.82 * dt);
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+            constrain();
+            if (b.age > 6 && Math.abs(b.x) + Math.abs(b.vx) + Math.abs(length - b.y) < 0.4) {
+              delete touch.data[i];
+              return false;
+            }
+            return true;
+          });
+        }
+      };
+    };
   c.strokeStyle = "#3c3c3b";
   c.lineWidth = 20;
   c.strokeRect(10, 10, 480, 480);
@@ -1890,6 +2157,7 @@ function draw3({ context: c, rng, time = 0, detail = 115 }) {
 var dandylion_exports = {};
 __export(dandylion_exports, {
   default: () => draw4,
+  gesture: () => gesture4,
   parameter: () => parameter4,
   physics: () => physics4,
   rule: () => rule4
@@ -1902,7 +2170,8 @@ var parameter4 = {
   max: 180,
   initial: 110
 };
-function draw4({ context, rng, time = 0, detail = 110 }) {
+var gesture4 = "Pull a black seed tuft away from the flower and release it.";
+function draw4({ touch, context, rng, time = 0, detail = 110 }) {
   var random = rng;
   function random() {
     var simplex = new simplex_noise_default(random);
@@ -1920,15 +2189,32 @@ function draw4({ context, rng, time = 0, detail = 110 }) {
         if (time)
           x += rad * rad / 1600 * (Math.sin(2 * time + ang * 0.4) + 0.35 * Math.sin(5 * time + ang));
         var y = rad * Math.sin(ang);
+        const main = radHigh2 === 200;
+        const seed = main && touch?.data[repeat];
+        if (main && !seed)
+          touch?.targets.push({ x: 250 + x, y: 250 + y, id: repeat });
         context2.save();
         context2.translate(originX, originY);
         context2.beginPath();
-        context2.moveTo(0, 0);
+        if (seed) {
+          context2.translate(seed.x - 250, seed.y - 250);
+          context2.rotate(seed.angle);
+          context2.translate(-x, -y);
+        }
+        if (seed) context2.moveTo(x * 0.86, y * 0.86);
+        else context2.moveTo(0, 0);
         context2.lineTo(x, y);
         context2.closePath();
         context2.stroke();
         context2.restore();
-        callback(x, y);
+        if (seed) {
+          context2.save();
+          context2.translate(seed.x, seed.y);
+          context2.rotate(seed.angle);
+          context2.translate(-250 - x, -250 - y);
+        }
+        callback(x, y, repeat);
+        if (seed) context2.restore();
         repeat--;
       }
     };
@@ -1936,6 +2222,37 @@ function draw4({ context, rng, time = 0, detail = 110 }) {
     var radHigh = 200;
     context.fillStyle = "white";
     context.fillRect(0, 0, width, height);
+    if (touch)
+      touch.pick = (x, y) => {
+        const nearest = touch.targets.map((t) => ({ ...t, d: Math.hypot(x - t.x, y - t.y) })).sort((a, b) => a.d - b.d)[0];
+        if (!nearest || nearest.d > 25) return;
+        const seed = touch.data[nearest.id] = {
+          x: nearest.x,
+          y: nearest.y,
+          angle: 0
+        };
+        return {
+          move(u, v) {
+            seed.x = nearest.x + u - x;
+            seed.y = nearest.y + v - y;
+          },
+          end() {
+            let vy = 0;
+            touch.run(nearest.id, (dt) => {
+              vy += 340 * dt;
+              seed.y += vy * dt;
+              seed.angle += dt * 2;
+              seed.x += Math.cos(seed.angle * 3) * 26 * dt;
+              if (seed.y > 900) {
+                seed.y = 2e3;
+                return false;
+              }
+              return true;
+            });
+          }
+        };
+      };
+    const base = context.getTransform();
     drawPuf(
       context,
       radHigh,
@@ -1944,7 +2261,7 @@ function draw4({ context, rng, time = 0, detail = 110 }) {
       height / 2,
       detail,
       "#ffc100",
-      function(x, y) {
+      function(x, y, detailIndex) {
         drawPuf(
           context,
           radHigh / 10,
@@ -1954,6 +2271,8 @@ function draw4({ context, rng, time = 0, detail = 110 }) {
           10,
           "black",
           function(x2, y2) {
+            if (touch?.data[detailIndex]) context.save();
+            if (touch?.data[detailIndex]) context.setTransform(base);
             drawPuf(
               context,
               radHigh / 10,
@@ -1962,9 +2281,13 @@ function draw4({ context, rng, time = 0, detail = 110 }) {
               height / 2 + y2,
               3,
               "#ffc100",
-              function(x3, y3) {
+              function() {
               }
             );
+            if (touch?.data[detailIndex]) {
+              context.restore();
+              context.strokeStyle = "#ffc100";
+            }
           }
         );
       }
@@ -1976,6 +2299,7 @@ function draw4({ context, rng, time = 0, detail = 110 }) {
 var first_exports = {};
 __export(first_exports, {
   default: () => draw5,
+  gesture: () => gesture5,
   parameter: () => parameter5,
   physics: () => physics5,
   rule: () => rule5
@@ -1983,9 +2307,11 @@ __export(first_exports, {
 var rule5 = "Walk a triangular lattice one segment at a time.";
 var parameter5 = { label: "Step length", min: 4, max: 50, initial: 20 };
 var physics5 = "Tension along a chain";
-function draw5({ context, rng, time = 0, detail = 20 }) {
+var gesture5 = "Pull the chain sideways and let the links recoil.";
+function draw5({ touch, context, rng, time = 0, detail = 20 }) {
   var random = rng;
   var lineLength = detail;
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     context.translate(width / 2, 0);
@@ -2020,7 +2346,11 @@ function draw5({ context, rng, time = 0, detail = 20 }) {
       lx = x;
       ly = y;
       if (time) x += 1.7 * Math.sin(3 * time - z * 0.2);
-      context.lineTo(x, y);
+      if (p) {
+        const end = touch.point(context, x, y);
+        const weight = Math.exp(-(((end.y - p.y) / 95) ** 2)) * p.strength;
+        context.lineTo(x + weight * (p.dx + 18), y + weight * p.dy);
+      } else context.lineTo(x, y);
       context.translate(x, y);
     }
     context.stroke();
@@ -2031,6 +2361,7 @@ function draw5({ context, rng, time = 0, detail = 20 }) {
 var grid_exports = {};
 __export(grid_exports, {
   default: () => draw6,
+  gesture: () => gesture6,
   parameter: () => parameter6,
   physics: () => physics6,
   rule: () => rule6
@@ -2038,13 +2369,15 @@ __export(grid_exports, {
 var rule6 = "Repeat a short angular stroke along a measured grid.";
 var physics6 = "Vanes in a travelling gust";
 var parameter6 = { label: "Grid pitch", min: 20, max: 72, initial: 40 };
-function draw6({ context, rng, time = 0, detail = 40 }) {
+var gesture6 = "Sweep a vortex through the vanes.";
+function draw6({ touch, context, rng, time = 0, detail = 40 }) {
   var rr = rng;
   function random() {
     var simplex = new simplex_noise_default(rr);
     var r = simplex.noise2D(6, 0.9);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     context.fillStyle = "white";
@@ -2063,6 +2396,12 @@ function draw6({ context, rng, time = 0, detail = 40 }) {
           context.fillStyle = ["#4a624c", "#36503b", "#0f2c11"][Math.floor(random() * 3)];
         context.save();
         context.translate(x * space, y * space);
+        if (p) {
+          const dx = p.x + p.dx - x * space, dy = p.y + p.dy - y * space;
+          context.rotate(
+            p.strength * Math.exp(-(dx * dx + dy * dy) / 17e3) * (2.8 + Math.sin(p.age * 5))
+          );
+        }
         if (time)
           context.rotate(0.72 * Math.sin(2.5 * time - 0.55 * x - 0.25 * y));
         context.beginPath();
@@ -2084,6 +2423,12 @@ function draw6({ context, rng, time = 0, detail = 40 }) {
           context.fillStyle = ["#4a624c", "#36503b", "#0f2c11"][Math.floor(random() * 3)];
         context.save();
         context.translate(x * space - space / 2, y * space - space / 20);
+        if (p) {
+          const dx = p.x + p.dx - x * space, dy = p.y + p.dy - y * space;
+          context.rotate(
+            p.strength * Math.exp(-(dx * dx + dy * dy) / 17e3) * (2.8 + Math.sin(p.age * 5))
+          );
+        }
         if (time)
           context.rotate(0.72 * Math.sin(2.5 * time - 0.55 * x - 0.25 * y));
         context.beginPath();
@@ -2109,6 +2454,7 @@ function draw6({ context, rng, time = 0, detail = 40 }) {
 var hole_exports = {};
 __export(hole_exports, {
   default: () => draw7,
+  gesture: () => gesture7,
   parameter: () => parameter7,
   physics: () => physics7,
   rule: () => rule7
@@ -2121,13 +2467,15 @@ var parameter7 = {
   max: 340,
   initial: 200
 };
-function draw7({ context, rng, time = 0, detail = 200 }) {
+var gesture7 = "Drag a gravity well through the tiles.";
+function draw7({ touch, context, rng, time = 0, detail = 200 }) {
   var rr = rng;
   function random() {
     var simplex = new simplex_noise_default(rr);
     var r = simplex.noise2D(6, 0.9);
     return r;
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     context.save();
@@ -2164,6 +2512,12 @@ function draw7({ context, rng, time = 0, detail = 200 }) {
           xPos + (w - d) / w * random() * s,
           yPos + (w - d) / w * random() * s
         );
+        if (p) {
+          const dx = p.x + p.dx - xPos - 20, dy = p.y + p.dy - yPos - 20;
+          const f = p.strength * Math.exp(-(dx * dx + dy * dy) / 24e3);
+          context.translate(dx * f * 0.83, dy * f * 0.83);
+          context.scale(1 - 0.68 * f, 1 - 0.68 * f);
+        }
         if (time)
           context.rotate(0.52 * Math.sin(d * 0.06 - time * 4) * (1 - d / w));
         if (d < w) {
@@ -2191,6 +2545,7 @@ function draw7({ context, rng, time = 0, detail = 200 }) {
 var image_process_exports = {};
 __export(image_process_exports, {
   default: () => draw8,
+  gesture: () => gesture8,
   parameter: () => parameter8,
   physics: () => physics8,
   rule: () => rule8
@@ -2198,7 +2553,8 @@ __export(image_process_exports, {
 var rule8 = "Sample a generated sunset and turn each tile by its brightness.";
 var parameter8 = { label: "Tile size", min: 5, max: 40, initial: 12 };
 var physics8 = "Refraction in the shallows";
-function draw8({ context, rng, time = 0, detail = 12 }) {
+var gesture8 = "Lift the sun and release it into the water.";
+function draw8({ touch, context, rng, time = 0, detail = 12 }) {
   const width = 500, height = 500;
   {
     const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
@@ -2207,10 +2563,57 @@ function draw8({ context, rng, time = 0, detail = 12 }) {
     ctx.fillRect(0, 0, 500, 500);
     ctx.fillStyle = "#f5bd45";
     ctx.beginPath();
-    ctx.arc(120 + 260 * rng(), 200, 115, 0, 7);
+    const sunX = 120 + 260 * rng();
+    const sun = touch && (touch.data.sun ??= { y: 200, age: 10 });
+    if (touch)
+      touch.pick = (x2, y2) => {
+        if (y2 > 280 || Math.hypot(x2 - sunX, y2 - sun.y) > 116) return;
+        touch.tasks.delete("sun");
+        const start = sun.y;
+        sun.age = 10;
+        return {
+          move(u, v) {
+            sun.y = Math.max(16, Math.min(200, start + v - y2));
+          },
+          end() {
+            let speed = 0, wet = false;
+            touch.run("sun", (dt) => {
+              if (!wet) {
+                speed += 900 * dt;
+                sun.y += speed * dt;
+                if (sun.y >= 165) {
+                  wet = true;
+                  sun.age = 0;
+                  sun.force = Math.min(1, speed / 440);
+                }
+              } else {
+                speed += (115 * (200 - sun.y) - 10 * speed) * dt;
+                sun.y += speed * dt;
+                sun.age += dt;
+                if (sun.age > 1.8) {
+                  sun.y = 200;
+                  return false;
+                }
+              }
+              return true;
+            });
+          }
+        };
+      };
+    ctx.arc(sunX, sun?.y ?? 200, 115, 0, 7);
     ctx.fill();
     ctx.fillStyle = "#b44325";
     ctx.fillRect(0, 280, 500, 220);
+    if (sun?.age < 1.8) {
+      const t = sun.age;
+      ctx.fillStyle = "#92d6da";
+      for (let i = 0; i < 36; i++) {
+        const side = i % 2 ? 1 : -1;
+        const px = sunX + side * (58 + t * (62 + i * 4));
+        const py = 280 - (150 + 92 * Math.sin(i * 27)) * sun.force * t + 235 * t * t;
+        if (py < 280) ctx.fillRect(px, py, detail, detail);
+      }
+    }
     var pxD = detail;
     var ar = [];
     for (var y = 0; y < height / pxD; y++) {
@@ -2234,6 +2637,12 @@ function draw8({ context, rng, time = 0, detail = 12 }) {
         context.fillStyle = c.saturate(30).toString();
         context.save();
         context.translate(x * pxD + pxD / 2, y * pxD + pxD / 2);
+        if (sun?.age < 1.8 && y * pxD >= 258) {
+          const r = Math.hypot(x * pxD - sunX, (y * pxD - 280) * 2);
+          const wave = Math.cos(r * 0.095 - 16 * sun.age) * Math.exp(-(((r - 50 - 185 * sun.age) / 64) ** 2) - sun.age) * sun.force;
+          context.translate(0, wave * 22);
+          context.rotate(wave);
+        }
         if (time && y * pxD >= 270) {
           const phase = x * 0.43 + y * 0.8 - 3 * time;
           context.translate(
@@ -2254,10 +2663,127 @@ function draw8({ context, rng, time = 0, detail = 12 }) {
 var lilly_exports = {};
 __export(lilly_exports, {
   default: () => draw9,
+  gesture: () => gesture9,
   parameter: () => parameter9,
   physics: () => physics9,
   rule: () => rule9
 });
+
+// src/bodies.js
+function bodies(touch, water = false) {
+  const list = touch.data.list ??= [];
+  const walls = [];
+  let index = 0;
+  function contain(b) {
+    const r = water ? 20 : 0;
+    b.x = Math.max(r + b.w * 0.55, Math.min(500 - r - b.w * 0.55, b.x));
+    b.y = Math.max((water ? 167 : 0) + b.h, Math.min(500 - r - b.h, b.y));
+    for (const [x, y, w, h] of walls) {
+      const dx = b.x - Math.max(x, Math.min(x + w, b.x)), dy = b.y - Math.max(y, Math.min(y + h, b.y));
+      const d = Math.hypot(dx, dy);
+      if (d > 0 && d < b.w) {
+        b.x += dx * (b.w / d - 1);
+        b.y += dy * (b.w / d - 1);
+      }
+    }
+  }
+  function resolve(held) {
+    for (let pass = 0; pass < 5; pass++) {
+      for (const a of list) {
+        if (!a.active) continue;
+        contain(a);
+        for (const b of list) {
+          if (a === b || b.hidden) continue;
+          const w = a.w + b.w, h = a.h + b.h;
+          const dx = (b.x - a.x) / w, dy = (b.y - a.y) / h;
+          const d = Math.hypot(dx, dy);
+          if (d >= 1 || d === 0) continue;
+          b.active = true;
+          const k = a === held ? 1 : b === held ? 0 : 0.5;
+          const nx = dx / d, ny = dy / d;
+          const impulse = Math.max(0, (a.vx - b.vx) * nx / w + (a.vy - b.vy) * ny / h) * (water ? 1.36 : 1);
+          for (const [body, f] of [
+            [a, k - 1],
+            [b, k]
+          ]) {
+            body.x += f * nx * w * (1 - d);
+            body.y += f * ny * h * (1 - d);
+            body.vx += f * nx * w * impulse;
+            body.vy += f * ny * h * impulse;
+          }
+        }
+      }
+    }
+  }
+  touch.pick = (x, y) => {
+    const b = list.findLast(
+      (o) => !o.hidden && Math.hypot((x - o.px) / (o.w + 3), (y - o.py) / (o.h + 5)) <= 1
+    );
+    if (!b) return;
+    b.active = true;
+    const ox = b.x, oy = b.y;
+    let last = performance.now();
+    function drift(held) {
+      touch.run("drift", (dt) => {
+        let moving = false;
+        for (const o of list)
+          if (o.active && o !== held) {
+            const drag = Math.exp(-(water ? 1.9 : 10) * dt);
+            o.vx *= drag;
+            o.vy *= drag;
+            o.x += o.vx * dt;
+            o.y += o.vy * dt;
+            moving ||= Math.hypot(o.vx, o.vy) > 0.6;
+          }
+        resolve(held);
+        return moving;
+      });
+    }
+    b.vx = b.vy = 0;
+    drift(b);
+    return {
+      move(u, v) {
+        const dt = Math.max(0.016, (performance.now() - last) / 1e3);
+        last = performance.now();
+        const dx = ox + u - x - b.x, dy = oy + v - y - b.y;
+        const steps = Math.ceil(Math.hypot(dx, dy) / 3);
+        const speed = Math.max(dt, Math.hypot(dx, dy) / (water ? 156 : 90));
+        b.vx = dx / speed;
+        b.vy = dy / speed;
+        for (let i = 0; i < steps; i++) {
+          b.x += dx / steps;
+          b.y += dy / steps;
+          resolve(b);
+        }
+        drift(b);
+      },
+      end() {
+        if (!water || performance.now() - last > 100) b.vx = b.vy = 0;
+        drift(null);
+      }
+    };
+  };
+  return {
+    walls,
+    place(c, x, y, w, h) {
+      const b = list[index++] ??= {
+        x,
+        y,
+        w,
+        h,
+        vx: 0,
+        vy: 0,
+        hidden: y > 500 + h
+      };
+      c.translate(b.x - x, b.y - y);
+      const p = touch.point(c);
+      b.px = p.x;
+      b.py = p.y;
+    }
+  };
+}
+
+// code/lilly.js
 var rule9 = "Place shallow ellipses closer together as they recede toward the horizon.";
 var physics9 = "Buoyancy on a swell";
 var parameter9 = {
@@ -2266,7 +2792,8 @@ var parameter9 = {
   max: 140,
   initial: 100
 };
-function draw9({ context, rng, time = 0, detail = 100 }) {
+var gesture9 = "Glide a lily pad into another and release it to drift.";
+function draw9({ touch, context, rng, time = 0, detail = 100 }) {
   let z;
   var rr = rng;
   function random() {
@@ -2274,6 +2801,7 @@ function draw9({ context, rng, time = 0, detail = 100 }) {
     var r = simplex.noise2D(6, 0.9);
     return r;
   }
+  const scene = touch && bodies(touch, true);
   const width = 500, height = 500;
   {
     let drawLilly = function(context2, r12, r22, bh2) {
@@ -2312,7 +2840,8 @@ function draw9({ context, rng, time = 0, detail = 100 }) {
     for (var x = 0; x < rows; x++) {
       z = width / 3 - 3.5 * Math.log(Math.max(0.1, x)) * (width / 3 * 2 / rows) + 280;
       context.save();
-      context.translate(width / 2 + random() * (rows - x) * 30, z);
+      const center = width / 2 + random() * (rows - x) * 30;
+      context.translate(center, z);
       if (time) {
         const phase = time * 2 - z * 0.032;
         const depth = 1 - x / rows;
@@ -2320,11 +2849,12 @@ function draw9({ context, rng, time = 0, detail = 100 }) {
           11 * depth * Math.cos(phase),
           8 * depth * Math.sin(phase)
         );
-        context.rotate(0.07 * Math.cos(phase));
       }
       var r1 = 2 + (1 - x / rows) * detail;
       var r2 = (1 - x / rows) * 16;
       var bh = 2 + (1 - x / rows) * 10;
+      scene?.place(context, center, z, r1, r2 + bh / 2);
+      if (time) context.rotate(0.07 * Math.cos(time * 2 - z * 0.032));
       drawLilly(context, r1, r2, bh);
       context.restore();
     }
@@ -2340,6 +2870,7 @@ function draw9({ context, rng, time = 0, detail = 100 }) {
 var loops_exports = {};
 __export(loops_exports, {
   default: () => draw10,
+  gesture: () => gesture10,
   parameter: () => parameter10,
   physics: () => physics10,
   rule: () => rule10
@@ -2352,13 +2883,15 @@ var parameter10 = {
   max: 40,
   initial: 20
 };
-function draw10({ context, rng, time = 0, detail = 20 }) {
+var gesture10 = "Tap to send a bright bead through the bends.";
+function draw10({ touch, context, rng, time = 0, detail = 20 }) {
   var rr = rng;
   function random() {
     var simplex = new simplex_noise_default(rr);
     var r2 = simplex.noise2D(6, 0.9);
     return Math.abs(r2);
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     var border = 20;
@@ -2379,6 +2912,8 @@ function draw10({ context, rng, time = 0, detail = 20 }) {
     context.translate(center[0], center[1]);
     var ar = [];
     var ll = [];
+    const segments = [];
+    let distance = 0;
     for (var x = 0; x < 15; x++) {
       var l = 20 + random() * 80;
       var r = detail;
@@ -2390,7 +2925,19 @@ function draw10({ context, rng, time = 0, detail = 20 }) {
       context.lineTo(l, 0);
       context.stroke();
       context.strokeStyle = clrz[Math.floor(clrz.length * random())];
-      if (random() > 0.5) {
+      const up = random() > 0.5;
+      if (p) {
+        segments.push({
+          start: distance,
+          l,
+          r,
+          dir: up ? -1 : 1,
+          matrix: context.getTransform(),
+          point: touch.point(context, l / 2, 0)
+        });
+        distance += l + r * Math.PI / 2;
+      }
+      if (up) {
         context.beginPath();
         context.arc(l, 0 - r, r, Math.PI * 2, Math.PI / 2, false);
         context.stroke();
@@ -2412,6 +2959,26 @@ function draw10({ context, rng, time = 0, detail = 20 }) {
         context.translate(l + r, r);
         context.rotate(Math.PI * 2 + Math.PI / 2);
         ar.push(0);
+      }
+    }
+    if (p) {
+      const near = (s) => Math.hypot(s.point.x - p.x, s.point.y - p.y);
+      const first = segments.reduce((a, b) => near(a) < near(b) ? a : b);
+      for (let j = 9; j >= 0; j--) {
+        const position = (first.start + first.l / 2 + 420 * p.age - j * 6 + distance) % distance;
+        const s = segments.findLast((s2) => s2.start <= position);
+        const d = position - s.start, angle = Math.max(0, d - s.l) / s.r;
+        context.setTransform(s.matrix);
+        context.beginPath();
+        context.arc(
+          Math.min(s.l, d) + s.r * Math.sin(angle),
+          s.dir * s.r * (1 - Math.cos(angle)),
+          8 - j * 0.65,
+          0,
+          7
+        );
+        context.fillStyle = j ? "#ffe268" : "#131619";
+        context.fill();
       }
     }
     context.restore();
@@ -2438,6 +3005,7 @@ function draw10({ context, rng, time = 0, detail = 20 }) {
 var mountains_exports = {};
 __export(mountains_exports, {
   default: () => draw11,
+  gesture: () => gesture11,
   parameter: () => parameter11,
   physics: () => physics11,
   rule: () => rule11
@@ -2461,7 +3029,8 @@ var parameter11 = {
   max: 80,
   initial: 30
 };
-function draw11({ context, rng, time = 0, detail = 30 }) {
+var gesture11 = "Pull upward to raise a fault through the foothills.";
+function draw11({ touch, context, rng, time = 0, detail = 30 }) {
   let z;
   var rr = rng;
   function random() {
@@ -2469,6 +3038,7 @@ function draw11({ context, rng, time = 0, detail = 30 }) {
     var r = simplex.noise2D(6, 0.9);
     return r;
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     let drawMount = function(h2, l2, variance2, peakVar2) {
@@ -2477,6 +3047,10 @@ function draw11({ context, rng, time = 0, detail = 30 }) {
       context.lineTo(0, 0);
       for (var x2 = 0; x2 < 50; x2++) {
         var v = -1 * h2 + variance2 * random() * h2;
+        if (p) {
+          const summit = touch.point(context, x2 * l2, v);
+          v += p.strength * (p.dy - 38) * Math.exp(-(((summit.x - p.x) / 115) ** 2));
+        }
         if (x2 % 2 == 0 && x2 != 0) {
           var p1 = [(x2 - 1) * l2, 0];
           var p2 = [x2 * l2, v];
@@ -2551,6 +3125,7 @@ function draw11({ context, rng, time = 0, detail = 30 }) {
 var neclace_exports = {};
 __export(neclace_exports, {
   default: () => draw12,
+  gesture: () => gesture12,
   parameter: () => parameter12,
   physics: () => physics12,
   rule: () => rule12
@@ -2558,7 +3133,8 @@ __export(neclace_exports, {
 var rule12 = "String circles of different radii along a path.";
 var physics12 = "Pendulums of different lengths";
 var parameter12 = { label: "Bead radius", min: 6, max: 50, initial: 30 };
-function draw12({ context, rng, time = 0, detail = 30 }) {
+var gesture12 = "Pull a strand of beads away from the arch.";
+function draw12({ touch, context, rng, time = 0, detail = 30 }) {
   let y;
   var rr = rng;
   function random() {
@@ -2566,6 +3142,7 @@ function draw12({ context, rng, time = 0, detail = 30 }) {
     var r2 = simplex.noise2D(6, 0.9);
     return Math.abs(r2);
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     var border = 20;
@@ -2601,6 +3178,13 @@ function draw12({ context, rng, time = 0, detail = 30 }) {
           context.fillStyle = c + (width - dd[a] + 30) / width + ")";
           if (time)
             context.rotate(0.14 * Math.sin(time * Math.sqrt(700 / dd[a])));
+          if (p) {
+            const at = touch.point(context, x, y);
+            const f = Math.exp(
+              -(((dd[a] - Math.hypot(p.x - 250, p.y - 500)) / 26) ** 2) - ((at.x - p.x) ** 2 + (at.y - p.y) ** 2) / 2e4
+            ) * p.strength;
+            context.translate(f * p.dx, f * (p.dy - 28));
+          }
           context.arc(x, y, rr[a], 0, Math.PI * 2, false);
           context.fill();
           context.closePath();
@@ -2623,6 +3207,7 @@ function draw12({ context, rng, time = 0, detail = 30 }) {
 var office_exports = {};
 __export(office_exports, {
   default: () => draw13,
+  gesture: () => gesture13,
   parameter: () => parameter13,
   physics: () => physics13,
   rule: () => rule13
@@ -2635,7 +3220,9 @@ var parameter13 = {
   max: 15,
   initial: 10
 };
-function draw13({ context, rng, time = 0, detail = 10 }) {
+var gesture13 = "Drag a chair along a row to push its neighbours.";
+function draw13({ touch, context, rng, time = 0, detail = 10 }) {
+  const scene = touch && bodies(touch, false);
   const random = rng;
   function roundRect(ctx, x, y, width, height, radius, fill, stroke) {
     if (typeof stroke === "undefined") {
@@ -2688,6 +3275,13 @@ function draw13({ context, rng, time = 0, detail = 10 }) {
       }
       context2.save();
       context2.translate(chairX, chairY);
+      scene?.place(
+        context2,
+        chairX,
+        chairY,
+        chairRadius * 1.24,
+        chairRadius * 1.24
+      );
       context2.rotate(rotation);
       if (time) {
         const elapsed2 = (time + chairX / 150 + chairY / 200) % 4;
@@ -2735,6 +3329,7 @@ function draw13({ context, rng, time = 0, detail = 10 }) {
       context2.fill();
       context2.restore();
     }, drawTable = function(tableX, tableY, tableW, tableH) {
+      scene?.walls.push([tableX, tableY, tableW, tableH]);
       context.fillStyle = "#999";
       roundRect(context, tableX, tableY, tableW, tableH, 4, "blue", false);
       var chairSpace = chairRadius * 4;
@@ -2783,6 +3378,7 @@ function draw13({ context, rng, time = 0, detail = 10 }) {
 var palm_exports = {};
 __export(palm_exports, {
   default: () => draw14,
+  gesture: () => gesture14,
   parameter: () => parameter14,
   physics: () => physics14,
   rule: () => rule14
@@ -2790,7 +3386,8 @@ __export(palm_exports, {
 var rule14 = "Rotate fine strokes along the length of a frond.";
 var physics14 = "Frond bending";
 var parameter14 = { label: "Fronds", min: 3, max: 32, initial: 15 };
-function draw14({ context, rng, time = 0, detail = 15 }) {
+var gesture14 = "Comb the fronds sideways and watch them spring back.";
+function draw14({ touch, context, rng, time = 0, detail = 15 }) {
   let x;
   var rr = rng;
   function random() {
@@ -2798,12 +3395,19 @@ function draw14({ context, rng, time = 0, detail = 15 }) {
     var r = simplex.noise2D(6, 0.9);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     let drawLeaf = function() {
       context.beginPath();
       context.moveTo(0, 0);
-      const bend = time ? 32 * Math.cos(ang) * (Math.sin(time * 2 + ang * 0.2) + 0.3 * Math.sin(time * 4)) : 0;
+      let bend = time ? 32 * Math.cos(ang) * (Math.sin(time * 2 + ang * 0.2) + 0.3 * Math.sin(time * 4)) : 0;
+      if (p) {
+        const along = -(p.x - 250) * Math.sin(ang) + (p.y - 250) * Math.cos(ang);
+        const across = (p.x - 250) * Math.cos(ang) + (p.y - 250) * Math.sin(ang);
+        if (along > 0)
+          bend += p.strength * Math.exp(-(across * across) / 3e3) * (p.dx * Math.cos(ang) + p.dy * Math.sin(ang) + 38);
+      }
       context.quadraticCurveTo(0, 110, bend, 220);
       context.stroke();
       for (x = 0; x < 22; x++) {
@@ -2857,6 +3461,7 @@ function draw14({ context, rng, time = 0, detail = 15 }) {
 var patern_1_exports = {};
 __export(patern_1_exports, {
   default: () => draw15,
+  gesture: () => gesture15,
   parameter: () => parameter15,
   physics: () => physics15,
   rule: () => rule15
@@ -2869,12 +3474,15 @@ var parameter15 = {
   max: 42,
   initial: 20
 };
-function draw15({ context, rng, time = 0, detail = 20 }) {
+var gesture15 = "Drag the crease to fold the striped sheet.";
+function draw15({ touch, context, rng, time = 0, detail = 20 }) {
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     var border = 20;
     context.fillStyle = "white";
     context.fillRect(0, 0, width, width);
+    const crease = p ? p.strength * Math.max(-185, Math.min(185, p.x + p.dx - 230)) : 0;
     for (var x = 0; x < width; x++) {
       if (x % detail == 0) {
         context.moveTo(0, x);
@@ -2886,7 +3494,7 @@ function draw15({ context, rng, time = 0, detail = 20 }) {
       if (x % detail == 0) {
         context.moveTo(x, 0);
         context.lineTo(
-          width / 2 + (time ? 22 * Math.sin((width / 2 - x) * 0.025 - time * 3) : 0),
+          width / 2 + crease + (time ? 22 * Math.sin((width / 2 - x) * 0.025 - time * 3) : 0),
           width / 2 - x
         );
         context.stroke();
@@ -2895,7 +3503,7 @@ function draw15({ context, rng, time = 0, detail = 20 }) {
     for (var x = 0; x < width / 2; x++) {
       if (x % detail == 0) {
         context.moveTo(
-          width / 2 + (time ? 22 * Math.sin(x * 0.025 - time * 3) : 0),
+          width / 2 + crease + (time ? 22 * Math.sin(x * 0.025 - time * 3) : 0),
           x - 10
         );
         context.lineTo(width, x - width / 2);
@@ -2905,10 +3513,10 @@ function draw15({ context, rng, time = 0, detail = 20 }) {
     context.fillStyle = "grey";
     for (var x = 0; x < width / 2; x++) {
       if (x % detail == 0) {
-        context.moveTo(width / 2 + x, width / 2);
+        context.moveTo(width / 2 + crease + x, width / 2);
         context.lineTo(width / 2 + width + x, width / 2 - width);
         context.lineTo(width / 2 + width + x, width / 2 + width);
-        context.lineTo(width / 2 + x, width / 2);
+        context.lineTo(width / 2 + crease + x, width / 2);
         context.stroke();
       }
     }
@@ -2925,6 +3533,7 @@ function draw15({ context, rng, time = 0, detail = 20 }) {
 var patern_2_exports = {};
 __export(patern_2_exports, {
   default: () => draw16,
+  gesture: () => gesture16,
   parameter: () => parameter16,
   physics: () => physics16,
   rule: () => rule16
@@ -2932,7 +3541,8 @@ __export(patern_2_exports, {
 var rule16 = "Vary the weight and colour of six-sided outlines around a common centre.";
 var physics16 = "Resonant shells";
 var parameter16 = { label: "Shell count", min: 5, max: 50, initial: 32 };
-function draw16({ context, rng, time = 0, detail = 32 }) {
+var gesture16 = "Twist the shells and release the torsion.";
+function draw16({ touch, context, rng, time = 0, detail = 32 }) {
   let wD, hD;
   var rr = rng;
   function random() {
@@ -2940,6 +3550,7 @@ function draw16({ context, rng, time = 0, detail = 32 }) {
     var r = simplex.noise2D(6, 0.9);
     return r;
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     let dT = function(context2, w2, h2) {
@@ -2977,7 +3588,14 @@ function draw16({ context, rng, time = 0, detail = 32 }) {
         c[Math.floor(c.length * Math.abs(random()))]
       ).lighten(x / 35 * 100).toString();
       const compression = time ? 1 + 0.18 * Math.sin(3 * time - x * 0.47) : 1;
+      if (p) {
+        context.save();
+        context.rotate(
+          (0.38 + (p.dx - p.dy) * 0.012) * Math.exp(-x / 12) * p.strength
+        );
+      }
       dT(context, w * wD * compression, h * hD / compression);
+      if (p) context.restore();
     }
     context.restore();
     context.fillStyle = "#3C3C3B";
@@ -2992,6 +3610,7 @@ function draw16({ context, rng, time = 0, detail = 32 }) {
 var plots_2_exports = {};
 __export(plots_2_exports, {
   default: () => draw17,
+  gesture: () => gesture17,
   parameter: () => parameter17,
   physics: () => physics17,
   rule: () => rule17
@@ -3004,7 +3623,8 @@ var parameter17 = {
   max: 28,
   initial: 10
 };
-function draw17({ context, rng, time = 0, detail = 10 }) {
+var gesture17 = "Press a quadrant to slide its rows and columns apart.";
+function draw17({ touch, context, rng, time = 0, detail = 10 }) {
   const noise = (next) => new simplex_noise_default(next).noise2D(6, 0.9);
   function random() {
     const r = rng.noise ? rng.noise(noise) : noise(rng);
@@ -3037,7 +3657,17 @@ function draw17({ context, rng, time = 0, detail = 10 }) {
       } else {
         context2.fillStyle = "#5F00BA";
       }
+      if (p) {
+        const at = touch.point(context2, sX + w / 2, sY + h / 2);
+        const f = p.strength * Math.exp(-((at.x - p.x) ** 2 + (at.y - p.y) ** 2) / 18e3);
+        context2.save();
+        context2.translate(
+          w > h ? f * (p.dx + 18) : 0,
+          w > h ? 0 : f * (p.dy - 18)
+        );
+      }
       context2.fillRect(sX + 2, sY + 2, w - 4, h - 4);
+      if (p) context2.restore();
     }
     if (rng() > 0.5) {
       recDraw(context2, sX + w, sY + 0, tW - w, tH);
@@ -3048,6 +3678,7 @@ function draw17({ context, rng, time = 0, detail = 10 }) {
     }
     return;
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     context.fillStyle = "#FFF2F1";
@@ -3085,6 +3716,7 @@ function draw17({ context, rng, time = 0, detail = 10 }) {
 var plots_exports = {};
 __export(plots_exports, {
   default: () => draw18,
+  gesture: () => gesture18,
   parameter: () => parameter18,
   physics: () => physics18,
   rule: () => rule18
@@ -3092,7 +3724,8 @@ __export(plots_exports, {
 var rule18 = "Recursively split the available land into smaller plots.";
 var physics18 = "Heat expansion";
 var parameter18 = { label: "Smallest lot", min: 4, max: 21, initial: 4 };
-function draw18({ context, rng, time = 0, detail = 4 }) {
+var gesture18 = "Drag a block from its plot and release it to snap back.";
+function draw18({ touch, context, rng, time = 0, detail = 4 }) {
   const noise = (next) => new simplex_noise_default(next).noise2D(6, 0.9);
   function random() {
     const r = rng.noise ? rng.noise(noise) : noise(rng);
@@ -3103,6 +3736,14 @@ function draw18({ context, rng, time = 0, detail = 4 }) {
     if (tW2 < minD || tH2 < minD) return;
     var w = Math.max(minD, tW2 * random());
     var h = Math.max(minD, tH2 * random());
+    const raised = p && p.x >= sX2 && p.x < sX2 + w && p.y >= sY2 && p.y < sY2 + h;
+    if (raised) {
+      context2.save();
+      context2.translate((p.dx - 5) * p.strength, (p.dy - 8) * p.strength);
+      context2.shadowColor = "#1118";
+      context2.shadowBlur = 9;
+      context2.shadowOffsetY = 6;
+    }
     if (Math.abs(w - h) / w < 1e-3 && Math.abs(w - h) / h < 1e-3) {
       var clrs = ["#BDBF09", "#D96C06"];
       context2.fillStyle = clrs[Math.floor(clrs.length * random())];
@@ -3119,6 +3760,7 @@ function draw18({ context, rng, time = 0, detail = 4 }) {
       ) : 2;
       context2.fillRect(sX2 + inset, sY2 + inset, w - 2 * inset, h - 2 * inset);
     }
+    if (raised) context2.restore();
     if (rng() > 0.5) {
       recDraw(context2, sX2 + w, sY2 + 0, tW2 - w, tH2);
       recDraw(context2, sX2 + 0, sY2 + h, w, tH2 - h);
@@ -3128,6 +3770,7 @@ function draw18({ context, rng, time = 0, detail = 4 }) {
     }
     return;
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     context.fillStyle = "#F5EFED";
@@ -3153,6 +3796,7 @@ function draw18({ context, rng, time = 0, detail = 4 }) {
 var ridge_exports = {};
 __export(ridge_exports, {
   default: () => draw19,
+  gesture: () => gesture19,
   parameter: () => parameter19,
   physics: () => physics19,
   rule: () => rule19
@@ -3165,7 +3809,8 @@ var parameter19 = {
   max: 14,
   initial: 8
 };
-function draw19({ context, rng, time = 0, detail = 8 }) {
+var gesture19 = "Drag sideways to orbit the ridge, or vertically to tilt it.";
+function draw19({ touch, context, rng, time = 0, detail = 8 }) {
   let dy, nx, ny;
   var rr = rng;
   function random() {
@@ -3183,10 +3828,32 @@ function draw19({ context, rng, time = 0, detail = 8 }) {
     var x = width / 2;
     var y = border * 2;
     context.save();
+    const camera = touch && (touch.data.camera ??= { yaw: 0, pitch: 0 });
+    if (touch)
+      touch.pick = (a, b) => {
+        const { yaw, pitch } = camera;
+        return {
+          move: (u, v) => {
+            camera.yaw = yaw + (u - a) * Math.PI / 235;
+            camera.pitch = Math.max(
+              -0.32,
+              Math.min(0.32, pitch + (v - b) * 6e-3)
+            );
+          }
+        };
+      };
+    const orbit = camera && (camera.yaw || camera.pitch);
+    const ridge = [[x, y]];
     while (y < width) {
       dy = border + random() * border * detail;
       nx = x - dy + dy * 2 * random();
       ny = y + dy;
+      if (orbit) {
+        ridge.push([nx, ny]);
+        x = nx;
+        y = ny;
+        continue;
+      }
       context.fillStyle = "#eee";
       context.beginPath();
       context.moveTo(x - 500, y + 500);
@@ -3210,6 +3877,7 @@ function draw19({ context, rng, time = 0, detail = 8 }) {
       x = nx;
       y = ny;
     }
+    if (orbit) drawMassif(context, ridge, camera);
     context.restore();
     if (time) {
       context.fillStyle = "#fff";
@@ -3226,11 +3894,61 @@ function draw19({ context, rng, time = 0, detail = 8 }) {
     context.fillRect(width - border, 0, border, height);
   }
 }
+function drawMassif(c, crest, { yaw, pitch }) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  function project(x, y, z) {
+    const depth = z * cy - (x - 250) * sy;
+    return [
+      250 + (x - 250) * cy + z * sy,
+      250 + (y - 250) * cp - depth * sp,
+      depth * cp + (y - 250) * sp
+    ];
+  }
+  const faces = [];
+  crest.push([crest.at(-1)[0], 1200]);
+  for (const side of [-1, 1]) {
+    let prev;
+    for (const [x, y] of crest) {
+      const z = side * (y - 40) * 0.84;
+      const peak = side === 1 ? x : 250 - (x - 250) * 0.55;
+      const row = [
+        project(peak - 1200 + y, 1200, z),
+        project(peak, y, z),
+        project(peak + 1200 - y, 1200, z)
+      ];
+      if (prev)
+        for (let k = 0; k < 2; k++) {
+          const vertices = [prev[k], row[k], row[k + 1], prev[k + 1]];
+          const [a, b, d] = vertices;
+          const area = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
+          if (area * side >= 0) continue;
+          const light = Math.round(
+            236 + 16 * ((k ? 1 : -1) * cy + side * sy * 0.45) + 4 * Math.sin(y)
+          );
+          faces.push({
+            vertices,
+            light,
+            depth: vertices.reduce((s, p) => s + p[2], 0)
+          });
+        }
+      prev = row;
+    }
+  }
+  for (const { vertices, light } of faces.sort((a, b) => a.depth - b.depth)) {
+    c.beginPath();
+    for (const [x, y] of vertices) c.lineTo(x, y);
+    c.closePath();
+    c.fillStyle = "rgb(" + [light, light, light] + ")";
+    c.fill();
+    c.stroke();
+  }
+}
 
 // code/scales.js
 var scales_exports = {};
 __export(scales_exports, {
   default: () => draw20,
+  gesture: () => gesture20,
   parameter: () => parameter20,
   physics: () => physics20,
   rule: () => rule20
@@ -3243,12 +3961,14 @@ var parameter20 = {
   max: 46,
   initial: 20
 };
-function draw20({ context, rng, time = 0, detail = 20 }) {
+var gesture20 = "Brush against the scales to lift their edges.";
+function draw20({ touch, context, rng, time = 0, detail = 20 }) {
   const noise = (next) => new simplex_noise_default(next).noise2D(6, 0.9);
   function random() {
     const r2 = rng.noise ? rng.noise(noise) : noise(rng);
     return Math.abs(r2);
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     context.save();
@@ -3270,7 +3990,19 @@ function draw20({ context, rng, time = 0, detail = 20 }) {
         context.beginPath();
         context.fillStyle = tinycolor(clr[Math.floor(random() * clr.length)]).lighten(5).toString();
         const lift = time ? r * 0.36 * Math.sin(3 * time - x * 0.85 - a * 0.5) : 0;
-        context.arc(x * r * 2, lift, r, 0, Math.PI * 2);
+        if (p) {
+          const dx = x * r * 2 + (a % 2 ? 1 - r : 0) - p.x - p.dx, dy = z - p.y - p.dy;
+          const f = p.strength * Math.exp(-(dx * dx + dy * dy) / 4800);
+          context.ellipse(
+            x * r * 2,
+            lift - r * f * 0.65,
+            r,
+            r * (1 - 0.92 * f),
+            0,
+            0,
+            7
+          );
+        } else context.arc(x * r * 2, lift, r, 0, Math.PI * 2);
         context.stroke();
         context.fill();
       }
@@ -3289,6 +4021,7 @@ function draw20({ context, rng, time = 0, detail = 20 }) {
 var second_exports = {};
 __export(second_exports, {
   default: () => draw21,
+  gesture: () => gesture21,
   parameter: () => parameter21,
   physics: () => physics21,
   rule: () => rule21
@@ -3301,7 +4034,9 @@ var parameter21 = {
   max: 90,
   initial: 50
 };
-function draw21({ context, rng, time = 0, detail = 50 }) {
+var gesture21 = "Sweep the reeds aside to reveal the sea.";
+function draw21({ touch, context, rng, time = 0, detail = 50 }) {
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     var tikiCol = [
@@ -3338,6 +4073,13 @@ function draw21({ context, rng, time = 0, detail = 50 }) {
         var a = 13 - rng() * 26;
         var l = 5 - rng() * 10;
         var c = tikiCol[Math.floor(rng() * tikiCol.length)];
+        if (p) {
+          const dx = x * tikiWidth - p.x - p.dx, dy = ty - p.y - p.dy;
+          context.translate(
+            -145 * p.strength * Math.exp(-(dy * dy) / 19e3) * Math.min(1, Math.max(0, (x * tikiWidth - 70) / 160)) * Math.exp(-(dx * dx) / 105e3),
+            0
+          );
+        }
         context.rotate(
           a * Math.PI / 180 + (time ? 0.2 * Math.sin(time * 2 - x * 0.07 + ty * 0.01) : 0)
         );
@@ -3367,6 +4109,7 @@ function draw21({ context, rng, time = 0, detail = 50 }) {
 var skyline_exports = {};
 __export(skyline_exports, {
   default: () => draw22,
+  gesture: () => gesture22,
   parameter: () => parameter22,
   physics: () => physics22,
   rule: () => rule22
@@ -3379,13 +4122,15 @@ var parameter22 = {
   initial: 30
 };
 var physics22 = "Solar arc";
-function draw22({ context, rng, time = 0, detail = 30 }) {
+var gesture22 = "Tap the sky to launch a firework above the roofs.";
+function draw22({ touch, context, rng, time = 0, detail = 30 }) {
   var rr = rng;
   function random() {
     var simplex = new simplex_noise_default(rr);
     var r = simplex.noise2D(6, 0.9);
     return r;
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     let getRand = function(old, f) {
@@ -3457,6 +4202,8 @@ function draw22({ context, rng, time = 0, detail = 30 }) {
     }
     context.lineTo(width, 0);
     context.fill();
+    context.save();
+    context.clip();
     if (time) {
       context.save();
       context.clip();
@@ -3472,6 +4219,31 @@ function draw22({ context, rng, time = 0, detail = 30 }) {
       context.fill();
       context.restore();
     }
+    if (p) {
+      context.save();
+      const t2 = p.held ? p.age % 1.7 : p.age, x = p.x + p.dx, y = Math.min(235, p.y + p.dy);
+      context.lineWidth = 2;
+      if (t2 < 0.32) {
+        context.fillStyle = "#fff";
+        context.fillRect(x, 340 + (y - 340) * t2 / 0.32, 3, 19);
+      } else {
+        const s = t2 - 0.32;
+        context.globalAlpha = Math.max(0, 1 - s * 0.8);
+        for (let j = 0; j < 60; j++) {
+          const speed = 65 + j * 53 % 127, angle = j * 2.4;
+          context.strokeStyle = ["#fff", "#dc3523", "#ffdb52", "#6938a4"][j % 4];
+          context.beginPath();
+          for (const a2 of [s * 0.86, s])
+            context.lineTo(
+              x + speed * Math.cos(angle) * a2,
+              y + speed * Math.sin(angle) * a2 + 110 * a2 * a2
+            );
+          context.stroke();
+        }
+      }
+      context.restore();
+    }
+    context.restore();
     context.fillStyle = "#3C3C3B";
     context.fillRect(0, 0, width, 20);
     context.fillRect(0, 0, 20, height);
@@ -3484,6 +4256,7 @@ function draw22({ context, rng, time = 0, detail = 30 }) {
 var splits_exports = {};
 __export(splits_exports, {
   default: () => draw23,
+  gesture: () => gesture23,
   parameter: () => parameter23,
   physics: () => physics23,
   rule: () => rule23
@@ -3496,13 +4269,15 @@ var parameter23 = {
   initial: 60
 };
 var physics23 = "Hydraulic pressure";
-function draw23({ context, rng, time = 0, detail = 60 }) {
+var gesture23 = "Pull a piston along its track and release the spring.";
+function draw23({ touch, context, rng, time = 0, detail = 60 }) {
   var rr = rng;
   function random() {
     var simplex = new simplex_noise_default(rr);
     var r = simplex.noise2D(6, 0.9);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     let split = function(x) {
@@ -3515,6 +4290,14 @@ function draw23({ context, rng, time = 0, detail = 60 }) {
       context2.fillStyle = cols[Math.floor(random() * cols.length)];
       if (Math.floor(Math.min(w, h) - MIN_DIMENTION) / MIN_DIMENTION < 0.1) {
         context2.save();
+        if (p) {
+          const at = touch.point(context2);
+          if (p.x >= at.x && p.x < at.x + w && p.y >= at.y && p.y < at.y + h) {
+            const travel = Math.min(0.88, 0.16 + Math.abs(w > h ? p.dx / w : p.dy / h)) * p.strength;
+            context2.translate(w > h ? w * travel : 0, w > h ? 0 : h * travel);
+            context2.scale(w > h ? 1 - travel : 1, w > h ? 1 : 1 - travel);
+          }
+        }
         if (time) {
           const stroke = 0.22 * (1 - Math.cos(2.4 * time - piston++ * 0.62));
           if (w > h) context2.translate(w * stroke, 0);
@@ -3565,6 +4348,7 @@ function draw23({ context, rng, time = 0, detail = 60 }) {
 var square_web_2_exports = {};
 __export(square_web_2_exports, {
   default: () => draw24,
+  gesture: () => gesture24,
   parameter: () => parameter24,
   physics: () => physics24,
   rule: () => rule24
@@ -3572,13 +4356,15 @@ __export(square_web_2_exports, {
 var rule24 = "Pick a fresh junction inside every tile while keeping edge connections aligned.";
 var physics24 = "Vibrating junctions";
 var parameter24 = { label: "Node radius", min: 1, max: 9, initial: 5 };
-function draw24({ context, rng, time = 0, detail = 5 }) {
+var gesture24 = "Tap the mesh to send a shock through its coloured knots.";
+function draw24({ touch, context, rng, time = 0, detail = 5 }) {
   let circleRad, squareSize, color, d;
   const noise = (next) => new simplex_noise_default(next).noise2D(6, 0.9);
   function random() {
     const r = rng.noise ? rng.noise(noise) : noise(rng);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     var clr = [
@@ -3610,6 +4396,13 @@ function draw24({ context, rng, time = 0, detail = 5 }) {
           const mode = Math.sin(Math.PI * x / numSquares) * Math.sin(Math.PI * y / numSquares);
           xP += 7 * mode * Math.sin(5 * time);
           yP += 7 * mode * Math.cos(4 * time);
+        }
+        if (p) {
+          const dx = offY + xP - p.x - p.dx, dy = offX + yP - p.y - p.dy;
+          const r = Math.hypot(dx, dy);
+          const f = 22 * Math.cos(r * 0.04 - p.age * 12) * Math.exp(-(((r - 270 * (p.age % 2)) / 74) ** 2)) / (r + 2);
+          xP += dx * f;
+          yP += dy * f;
         }
         color = clr[Math.floor(clr.length * random())];
         context.fillStyle = color;
@@ -3662,6 +4455,7 @@ function draw24({ context, rng, time = 0, detail = 5 }) {
 var square_web_exports = {};
 __export(square_web_exports, {
   default: () => draw25,
+  gesture: () => gesture25,
   parameter: () => parameter25,
   physics: () => physics25,
   rule: () => rule25
@@ -3674,13 +4468,15 @@ var parameter25 = {
   max: 16,
   initial: 5
 };
-function draw25({ context, rng, time = 0, detail = 5 }) {
+var gesture25 = "Tug a knot to stretch its four connecting threads.";
+function draw25({ touch, context, rng, time = 0, detail = 5 }) {
   var rr = rng;
   function random() {
     var simplex = new simplex_noise_default(rr);
     var r = simplex.noise2D(6, 0.9);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     var numSquares = detail;
@@ -3695,9 +4491,14 @@ function draw25({ context, rng, time = 0, detail = 5 }) {
       for (var y = 0; y < numSquares; y++) {
         context.save();
         context.translate(y * squareWidth + 20, x * squareWidth + 20);
+        const baseX = xP, baseY = yP;
         if (time) {
           xP = squareWidth * (0.5 + 0.36 * Math.sin(time * 2 + x * 0.8));
           yP = squareWidth * (0.5 + 0.36 * Math.cos(time * 1.6 + y * 0.8));
+        }
+        if (p && Math.floor((p.x - 20) / squareWidth) === y && Math.floor((p.y - 20) / squareWidth) === x) {
+          xP += (p.x + p.dx - 20 - y * squareWidth - xP) * p.strength;
+          yP += (p.y + p.dy - 20 - x * squareWidth - yP) * p.strength;
         }
         context.beginPath();
         context.moveTo(vInt, 0);
@@ -3715,6 +4516,8 @@ function draw25({ context, rng, time = 0, detail = 5 }) {
         context.moveTo(xP, yP);
         context.lineTo(squareWidth, hInt);
         context.stroke();
+        xP = baseX;
+        yP = baseY;
         context.restore();
       }
     }
@@ -3730,6 +4533,7 @@ function draw25({ context, rng, time = 0, detail = 5 }) {
 var squares_exports = {};
 __export(squares_exports, {
   default: () => draw26,
+  gesture: () => gesture26,
   parameter: () => parameter26,
   physics: () => physics26,
   rule: () => rule26
@@ -3737,13 +4541,15 @@ __export(squares_exports, {
 var rule26 = "Halve the width of each successive ring of eyes.";
 var parameter26 = { label: "Eye size", min: 90, max: 230, initial: 180 };
 var physics26 = "Magnetic attraction";
-function draw26({ context, rng, time = 0, detail = 180 }) {
+var gesture26 = "Lead the eyes with your fingertip.";
+function draw26({ touch, context, rng, time = 0, detail = 180 }) {
   var rr = rng;
   function random() {
     var simplex = new simplex_noise_default(rr);
     var r = simplex.noise2D(6, 0.9);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     let drawEye = function(x2, y, h, w) {
@@ -3765,6 +4571,13 @@ function draw26({ context, rng, time = 0, detail = 180 }) {
         const length = Math.hypot(dx, dy) + 12;
         r += margin * 1.3 * dx / length;
         c += margin * 1.3 * dy / length;
+      }
+      if (p) {
+        const center = touch.point(context, margin * 3, margin * 3);
+        const dx = p.x + p.dx - center.x, dy = p.y + p.dy - center.y;
+        const scale = margin * 1.55 / (Math.hypot(dx, dy) + 6);
+        r += (margin * 1.7 + dx * scale - r) * p.strength;
+        c += (margin * 1.7 + dy * scale - c) * p.strength;
       }
       context.translate(r, c);
       context.fillStyle = clr[Math.floor(clr.length * random())];
@@ -3830,6 +4643,7 @@ function draw26({ context, rng, time = 0, detail = 180 }) {
 var tower_exports = {};
 __export(tower_exports, {
   default: () => draw27,
+  gesture: () => gesture27,
   parameter: () => parameter27,
   physics: () => physics27,
   rule: () => rule27
@@ -3842,7 +4656,9 @@ var parameter27 = {
   max: 220,
   initial: 160
 };
-function draw27({ context, rng, time = 0, detail = 160 }) {
+var gesture27 = "Press near a mast to broadcast a radio signal.";
+function draw27({ touch, context, rng, time = 0, detail = 160 }) {
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     let line_intersect = function(x1, y1, x2, y2, x3, y3, x4, y4) {
@@ -3909,6 +4725,19 @@ function draw27({ context, rng, time = 0, detail = 160 }) {
           0,
           0
         );
+      if (p && Math.max(0, Math.min(4, Math.round((p.x - 70) / 90))) === z) {
+        context.save();
+        context.lineWidth = 2;
+        for (let ring = 0; ring < 4; ring++) {
+          const r = (p.age * 135 + ring * 44) % 176;
+          context.globalAlpha = 1 - r / 176;
+          context.strokeStyle = "#fff";
+          context.beginPath();
+          context.arc(10, -ht, r, 0, 7);
+          context.stroke();
+        }
+        context.restore();
+      }
       var bW = 20;
       var tW = bW - bW * rng();
       var leftPole = [
@@ -4002,6 +4831,7 @@ function draw27({ context, rng, time = 0, detail = 160 }) {
 var tri_nec_exports = {};
 __export(tri_nec_exports, {
   default: () => draw28,
+  gesture: () => gesture28,
   parameter: () => parameter28,
   physics: () => physics28,
   rule: () => rule28
@@ -4014,7 +4844,8 @@ var parameter28 = {
   max: 44,
   initial: 30
 };
-function draw28({ context, rng, time = 0, detail = 30 }) {
+var gesture28 = "Spin a ring of triangles like a flywheel.";
+function draw28({ touch, context, rng, time = 0, detail = 30 }) {
   let y;
   var rr = rng;
   function random() {
@@ -4022,6 +4853,25 @@ function draw28({ context, rng, time = 0, detail = 30 }) {
     var r2 = simplex.noise2D(6, 0.9);
     return Math.abs(r2);
   }
+  if (touch)
+    touch.pick = (x2, y2) => {
+      const ring = touch.data.ring = { x: x2, y: y2, angle: 0 };
+      touch.tasks.delete("spin");
+      return {
+        move(u, v) {
+          ring.angle = (u - x2) * 2e-3 - (v - y2) * 9e-3;
+        },
+        end() {
+          let velocity = ring.angle * 2;
+          touch.run("spin", (dt) => {
+            velocity *= Math.exp(-2.8 * dt);
+            ring.angle += velocity * dt;
+            return Math.abs(velocity) > 1e-3;
+          });
+        }
+      };
+    };
+  const p = touch?.data.ring;
   const width = 500, height = 500;
   {
     var border = 20;
@@ -4054,6 +4904,12 @@ function draw28({ context, rng, time = 0, detail = 30 }) {
         if (d > rr[a] * 2) {
           context.save();
           if (time) context.rotate(time * 0.3 * (100 / dd[a]) ** 1.5);
+          if (p) {
+            const f = Math.exp(
+              -(((dd[a] - Math.hypot(p.x - 500, p.y - 250)) / 46) ** 2)
+            );
+            context.rotate(f * p.angle);
+          }
           context.translate(x, y);
           context.rotate(theta + Math.PI * 3);
           context.beginPath();
@@ -4083,6 +4939,7 @@ function draw28({ context, rng, time = 0, detail = 30 }) {
 var triangles_exports = {};
 __export(triangles_exports, {
   default: () => draw29,
+  gesture: () => gesture29,
   parameter: () => parameter29,
   physics: () => physics29,
   rule: () => rule29
@@ -4090,8 +4947,10 @@ __export(triangles_exports, {
 var rule29 = "Outline adjoining triangles in sampled colours.";
 var physics29 = "Coupled oscillators";
 var parameter29 = { label: "Amplitude", min: 20, max: 100, initial: 60 };
-function draw29({ context, rng, time = 0, detail = 60 }) {
+var gesture29 = "Pull the fan of red threads through a single point.";
+function draw29({ touch, context, rng, time = 0, detail = 60 }) {
   let mid;
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     var clr = [
@@ -4121,7 +4980,15 @@ function draw29({ context, rng, time = 0, detail = 60 }) {
       context.strokeStyle = clr[Math.floor(clr.length * rng())];
       context.beginPath();
       context.moveTo(last[0], last[1]);
-      context.lineTo(mid[0], mid[1]);
+      if (p) {
+        const f = p.strength;
+        context.quadraticCurveTo(
+          (last[0] + mid[0]) * 0.5 * (1 - f) + (p.x + p.dx - 15) * f,
+          (last[1] + mid[1]) * 0.5 * (1 - f) + (p.y + p.dy - 250) * f,
+          mid[0],
+          mid[1]
+        );
+      } else context.lineTo(mid[0], mid[1]);
       context.stroke();
       last = current;
     }
@@ -4138,6 +5005,7 @@ function draw29({ context, rng, time = 0, detail = 60 }) {
 var vase_pollen_exports = {};
 __export(vase_pollen_exports, {
   default: () => draw30,
+  gesture: () => gesture30,
   parameter: () => parameter30,
   physics: () => physics30,
   rule: () => rule30
@@ -4150,7 +5018,8 @@ var parameter30 = {
   max: 110,
   initial: 52
 };
-function draw30({ context, rng, time = 0, detail = 52 }) {
+var gesture30 = "Drag the blue vase through the pollen to leave a golden smear.";
+function draw30({ touch, context, rng, time = 0, detail = 52 }) {
   const noise = (next) => new simplex_noise_default(next).noise2D(6, 0.9);
   function random() {
     const r = rng.noise ? rng.noise(noise) : noise(rng);
@@ -4158,22 +5027,49 @@ function draw30({ context, rng, time = 0, detail = 52 }) {
   }
   const width = 500, height = 500;
   {
+    let disk = function() {
+      context.fillStyle = tinycolor("rgb(157,215,233)").lighten(10).toString();
+      context.beginPath();
+      context.arc(1, 1, minRadius, 0, 2 * Math.PI);
+      context.fill();
+      context.fillStyle = tinycolor("rgb(0,99,126)").lighten(12).toString();
+      context.beginPath();
+      context.arc(1, 1, minRadius * 0.7, 0, 2 * Math.PI);
+      context.fill();
+      context.fillStyle = tinycolor("rgb(157,215,233)").lighten(0).toString();
+      context.beginPath();
+      context.arc(1, 1, minRadius * 0.5, 0, 2 * Math.PI);
+      context.fill();
+    };
     var maxRadius = 350;
     var minRadius = detail;
     context.save();
-    context.translate(width / 2 + random() * 50, height / 2 + random() * 50);
-    context.fillStyle = tinycolor("rgb(157,215,233)").lighten(10).toString();
-    context.beginPath();
-    context.arc(1, 1, minRadius, 0, 2 * Math.PI);
-    context.fill();
-    context.fillStyle = tinycolor("rgb(0,99,126)").lighten(12).toString();
-    context.beginPath();
-    context.arc(1, 1, minRadius * 0.7, 0, 2 * Math.PI);
-    context.fill();
-    context.fillStyle = tinycolor("rgb(157,215,233)").lighten(0).toString();
-    context.beginPath();
-    context.arc(1, 1, minRadius * 0.5, 0, 2 * Math.PI);
-    context.fill();
+    const cx = 250 + random() * 50, cy = 250 + random() * 50;
+    const vase = touch && (touch.data.vase ??= { x: 0, y: 0, trail: [] });
+    if (touch)
+      touch.pick = (x2, y) => {
+        if (Math.hypot(x2 - cx - vase.x, y - cy - vase.y) > detail + 3) return;
+        const ox = vase.x, oy = vase.y;
+        return {
+          move(u, v) {
+            const nx = Math.max(21 + detail, Math.min(479 - detail, cx + ox + u - x2)) - cx;
+            const ny = Math.max(21 + detail, Math.min(479 - detail, cy + oy + v - y)) - cy;
+            const steps = Math.ceil(Math.hypot(nx - vase.x, ny - vase.y) / 4);
+            for (let j = 0; j < steps; j++) {
+              vase.trail.push([
+                vase.x + (nx - vase.x) * j / steps,
+                vase.y + (ny - vase.y) * j / steps
+              ]);
+            }
+            vase.x = nx;
+            vase.y = ny;
+            if (vase.trail.length > 1200)
+              vase.trail.splice(0, vase.trail.length - 1200);
+          }
+        };
+      };
+    context.translate(cx, cy);
+    if (!vase?.trail.length) disk();
     for (var x = 0; x < 1e4; x++) {
       var a = Math.abs(rng()) * 2 * Math.PI;
       var d = Math.abs(rng()) * maxRadius;
@@ -4189,6 +5085,30 @@ function draw30({ context, rng, time = 0, detail = 52 }) {
         context.fillRect(d * Math.cos(a), d * Math.sin(a), 2, 2);
       }
     }
+    if (vase?.trail.length) {
+      context.fillStyle = "#ffffff30";
+      for (const [x2, y] of vase.trail) {
+        context.beginPath();
+        context.arc(x2, y, detail, 0, 7);
+        context.fill();
+      }
+      context.fillStyle = "#e7bd2870";
+      vase.trail.forEach(([x2, y], i) => {
+        const [a2, b] = vase.trail[i + 1] ?? [vase.x, vase.y];
+        for (let j = 0; j < 44; j++) {
+          const phase = j * 2.4 + i * 0.014, r = detail * (0.22 + 0.79 * Math.abs(Math.sin(j * 17.4)));
+          const px = x2 + r * Math.cos(phase), py = y + r * Math.sin(phase);
+          context.beginPath();
+          context.moveTo(px, py);
+          context.lineTo(px + (a2 - x2) * 1.5, py + (b - y) * 1.5);
+          context.strokeStyle = "#dfb72360";
+          context.stroke();
+          if (j % 3 === 0) context.fillRect(px, py, 2, 2);
+        }
+      });
+      context.translate(vase.x, vase.y);
+      disk();
+    }
     context.restore();
     context.fillStyle = "#3C3C3B";
     context.fillRect(0, 0, width, 20);
@@ -4202,6 +5122,7 @@ function draw30({ context, rng, time = 0, detail = 52 }) {
 var wavy_exports = {};
 __export(wavy_exports, {
   default: () => draw31,
+  gesture: () => gesture31,
   parameter: () => parameter31,
   physics: () => physics31,
   rule: () => rule31
@@ -4209,18 +5130,26 @@ __export(wavy_exports, {
 var rule31 = "Draw successive lines towards shifting targets.";
 var parameter31 = { label: "Line count", min: 5, max: 80, initial: 20 };
 var physics31 = "Standing waves";
-function draw31({ context, rng, time = 0, detail = 20 }) {
+var gesture31 = "Pluck one trace and release it to send waves both ways.";
+function draw31({ touch, context, rng, time = 0, detail = 20 }) {
   const noise = (next) => new simplex_noise_default(next).noise2D(6, 0.9);
   function random() {
     const r = rng.noise ? rng.noise(noise) : noise(rng);
     return r;
   }
+  const p = touch?.pull;
   const width = 500, height = 500;
   {
     context.fillStyle = "white";
     context.fillRect(0, 0, width, width);
     for (var y = 1; y < detail; y++) {
+      let wave = function(x2) {
+        if (!plucked) return 0;
+        const r = Math.abs(x2 - p.x), t = p.release || 0;
+        return (p.dy - 24) * Math.exp(-(((r - t * 340) / 58) ** 2) - t * 3) * Math.cos(t * 21);
+      };
       var target = y * (width / detail);
+      const plucked = p && Math.round(p.y * detail / 500) === y;
       var yLoc = target;
       context.beginPath();
       context.moveTo(0, yLoc);
@@ -4238,7 +5167,7 @@ function draw31({ context, rng, time = 0, detail = 20 }) {
             context.moveTo(x, yLoc);
             first = true;
           }
-          context.lineTo(x, target);
+          context.lineTo(x, target + wave(x));
           continue;
         }
         if (first) {
@@ -4262,7 +5191,7 @@ function draw31({ context, rng, time = 0, detail = 20 }) {
         );
         context.lineTo(
           x,
-          yLoc + 12 * envelope * Math.sin(x * 0.08) * Math.sin(4 * time)
+          yLoc + wave(x) + 12 * envelope * Math.sin(x * 0.08) * Math.sin(4 * time)
         );
       }
       context.stroke();
@@ -4285,6 +5214,7 @@ var names2 = Object.keys(catalog_default);
 var query = new URLSearchParams(location.search);
 var name = names2.includes(query.get("study")) ? query.get("study") : "splits";
 function configure() {
+  $("#gesture").textContent = catalog_default[name].gesture || "";
   $("#effect").textContent = catalog_default[name].physics || "";
   $("#motion").hidden = !catalog_default[name].physics;
   $("#parameter")?.remove();
@@ -4329,8 +5259,8 @@ function sequence(seed) {
   };
 }
 var layers = /* @__PURE__ */ new WeakMap();
-function render(canvas, size, id, options = {}, time = 0, rng = (0, import_alea.default)(String(options.seed ?? 24))) {
-  const { angle = 0, zoom = 100, hue = 0, paper = "#ffffff" } = options;
+function render(canvas, size, id, options2 = {}, time = 0, rng = (0, import_alea.default)(String(options2.seed ?? 24)), touch) {
+  const { angle = 0, zoom = 100, hue = 0, paper = "#ffffff" } = options2;
   const layer = layers.get(canvas) || document.createElement("canvas");
   layers.set(canvas, layer);
   layer.width = layer.height = canvas.width = canvas.height = size;
@@ -4339,11 +5269,13 @@ function render(canvas, size, id, options = {}, time = 0, rng = (0, import_alea.
   context.rotate(angle * Math.PI / 180);
   context.scale(size * zoom / 5e4, size * zoom / 5e4);
   context.translate(-250, -250);
+  touch?.frame(context);
   catalog_default[id].default({
+    touch,
     context,
     rng,
     time,
-    detail: options.detail === void 0 ? void 0 : Number(options.detail)
+    detail: options2.detail === void 0 ? void 0 : Number(options2.detail)
   });
   const output = canvas.getContext("2d");
   output.fillStyle = paper;
@@ -4352,29 +5284,46 @@ function render(canvas, size, id, options = {}, time = 0, rng = (0, import_alea.
   output.drawImage(layer, 0, 0);
 }
 var settings = () => Object.fromEntries(new FormData(form));
+var session;
 var frame;
+var previous;
+var rewind;
+var options;
 var elapsed = 0;
+var surface = $("#print");
+function paint() {
+  render(surface, 1e3, name, options, elapsed, rewind(), session);
+}
+function wake() {
+  if (frame) return;
+  previous = performance.now();
+  frame = requestAnimationFrame(tick);
+}
+function tick(now) {
+  const delta = now - previous;
+  if (delta >= 1e3 / 60 - 1) {
+    previous = now;
+    const dt = Math.min(delta, 80) / 1e3;
+    session.advance(dt);
+    if (options.physics) elapsed += dt;
+    paint();
+  }
+  frame = delta < 1e3 / 60 - 1 || options.physics || session.tasks.size ? requestAnimationFrame(tick) : null;
+}
 function play() {
   cancelAnimationFrame(frame);
-  elapsed = 0;
-  const options = settings(), surface = $("#print");
-  if (!options.physics) {
-    render(surface, 1e3, name, options);
-    return;
+  frame = null;
+  const next = settings();
+  if (!session || next.seed !== options.seed || next.detail !== options.detail) {
+    session = new Touch();
+    rewind = sequence(next.seed);
   }
-  const rewind = sequence(options.seed);
-  let previous = performance.now();
-  function tick(now) {
-    const delta = now - previous;
-    if (delta >= 1e3 / 30) {
-      previous = now;
-      elapsed += Math.min(delta, 100) / 1e3;
-      render(surface, 1e3, name, options, elapsed, rewind());
-    }
-    frame = requestAnimationFrame(tick);
-  }
-  tick(previous + 34);
+  options = next;
+  elapsed = options.physics ? 0.034 : 0;
+  paint();
+  if (options.physics || session.tasks.size) wake();
 }
+bind(surface, () => session, wake);
 function update() {
   $("#number").textContent = "N\xBA " + String(names2.indexOf(name) + 1).padStart(2, "0") + " / " + names2.length;
   $("h1").textContent = name.replaceAll("-", " ");
@@ -4396,6 +5345,7 @@ for (const id of names2) {
   $("nav").append(b);
   render(c, 260, id);
   b.onclick = () => {
+    session = null;
     form.reset();
     name = id;
     configure();
@@ -4412,6 +5362,7 @@ $("#shuffle").onclick = () => {
   update();
 };
 $("#reset").onclick = () => {
+  session = null;
   form.reset();
   update();
 };
@@ -4425,7 +5376,11 @@ $("#share").onclick = async () => {
 };
 $("#save").onclick = () => {
   const c = document.createElement("canvas"), a = document.createElement("a");
-  render(c, 3e3, name, settings(), elapsed);
+  const snapshot = Object.assign(new Touch(), {
+    data: session.data,
+    pull: session.pull
+  });
+  render(c, 3e3, name, options, elapsed, rewind(), snapshot);
   c.toBlob((blob) => {
     a.href = URL.createObjectURL(blob);
     a.download = name + "-" + settings().seed + ".png";

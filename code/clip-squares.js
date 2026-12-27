@@ -7,13 +7,15 @@ export const parameter = {
   max: 14,
   initial: 5,
 };
-export default function draw({ context, rng, time = 0, detail = 5 }) {
+export const gesture = "Press a tile to flip it and set off a domino wave.";
+export default function draw({ touch, context, rng, time = 0, detail = 5 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
     var r = simplex.noise2D(6, 0.9);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
@@ -36,6 +38,18 @@ export default function draw({ context, rng, time = 0, detail = 5 }) {
         let region = new Path2D();
         region.rect(0, 0, squareWidth, squareWidth);
         context.clip(region);
+        if (p) {
+          const delay =
+            0.09 *
+            (Math.abs(x - Math.floor((p.x - 20) / squareWidth)) +
+              Math.abs(y - Math.floor((p.y - 20) / squareWidth)));
+          const phase = Math.max(0, Math.min(1, (p.age - delay) * 2.5));
+          if (phase > 0 && phase < 1) {
+            context.translate(squareWidth / 2, 0);
+            context.scale(Math.cos(phase * Math.PI * 2), 1);
+            context.translate(-squareWidth / 2, 0);
+          }
+        }
         if (time) {
           const phase = (time * 0.75 + x * 0.17 + y * 0.23) % 1;
           const rise = 4 * phase * (1 - phase);

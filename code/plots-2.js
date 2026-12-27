@@ -8,7 +8,8 @@ export const parameter = {
   max: 28,
   initial: 10,
 };
-export default function draw({ context, rng, time = 0, detail = 10 }) {
+export const gesture = "Press a quadrant to slide its rows and columns apart.";
+export default function draw({ touch, context, rng, time = 0, detail = 10 }) {
   const noise = (next) => new SimplexNoise(next).noise2D(6, 0.9);
   function random() {
     const r = rng.noise ? rng.noise(noise) : noise(rng);
@@ -41,7 +42,19 @@ export default function draw({ context, rng, time = 0, detail = 10 }) {
       } else {
         context.fillStyle = "#5F00BA";
       }
+      if (p) {
+        const at = touch.point(context, sX + w / 2, sY + h / 2);
+        const f =
+          p.strength *
+          Math.exp(-((at.x - p.x) ** 2 + (at.y - p.y) ** 2) / 18000);
+        context.save();
+        context.translate(
+          w > h ? f * (p.dx + 18) : 0,
+          w > h ? 0 : f * (p.dy - 18),
+        );
+      }
       context.fillRect(sX + 2, sY + 2, w - 4, h - 4);
+      if (p) context.restore();
     }
     if (rng() > 0.5) {
       recDraw(context, sX + w, sY + 0, tW - w, tH);
@@ -52,6 +65,7 @@ export default function draw({ context, rng, time = 0, detail = 10 }) {
     }
     return;
   }
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {

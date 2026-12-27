@@ -9,13 +9,15 @@ export const parameter = {
   max: 340,
   initial: 200,
 };
-export default function draw({ context, rng, time = 0, detail = 200 }) {
+export const gesture = "Drag a gravity well through the tiles.";
+export default function draw({ touch, context, rng, time = 0, detail = 200 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
     var r = simplex.noise2D(6, 0.9);
     return r;
   }
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
@@ -54,6 +56,13 @@ export default function draw({ context, rng, time = 0, detail = 200 }) {
           xPos + ((w - d) / w) * random() * s,
           yPos + ((w - d) / w) * random() * s,
         );
+        if (p) {
+          const dx = p.x + p.dx - xPos - 20,
+            dy = p.y + p.dy - yPos - 20;
+          const f = p.strength * Math.exp(-(dx * dx + dy * dy) / 24000);
+          context.translate(dx * f * 0.83, dy * f * 0.83);
+          context.scale(1 - 0.68 * f, 1 - 0.68 * f);
+        }
         if (time)
           context.rotate(0.52 * Math.sin(d * 0.06 - time * 4) * (1 - d / w));
         if (d < w) {

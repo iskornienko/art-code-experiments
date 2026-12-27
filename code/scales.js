@@ -8,12 +8,14 @@ export const parameter = {
   max: 46,
   initial: 20,
 };
-export default function draw({ context, rng, time = 0, detail = 20 }) {
+export const gesture = "Brush against the scales to lift their edges.";
+export default function draw({ touch, context, rng, time = 0, detail = 20 }) {
   const noise = (next) => new SimplexNoise(next).noise2D(6, 0.9);
   function random() {
     const r = rng.noise ? rng.noise(noise) : noise(rng);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
@@ -40,7 +42,20 @@ export default function draw({ context, rng, time = 0, detail = 20 }) {
         const lift = time
           ? r * 0.36 * Math.sin(3 * time - x * 0.85 - a * 0.5)
           : 0;
-        context.arc(x * r * 2, lift, r, 0, Math.PI * 2);
+        if (p) {
+          const dx = x * r * 2 + (a % 2 ? 1 - r : 0) - p.x - p.dx,
+            dy = z - p.y - p.dy;
+          const f = p.strength * Math.exp(-(dx * dx + dy * dy) / 4800);
+          context.ellipse(
+            x * r * 2,
+            lift - r * f * 0.65,
+            r,
+            r * (1 - 0.92 * f),
+            0,
+            0,
+            7,
+          );
+        } else context.arc(x * r * 2, lift, r, 0, Math.PI * 2);
         context.stroke();
         context.fill();
       }

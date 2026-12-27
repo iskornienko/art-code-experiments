@@ -2,7 +2,8 @@ import SimplexNoise from "simplex-noise";
 export const rule = "Rotate fine strokes along the length of a frond.";
 export const physics = "Frond bending";
 export const parameter = { label: "Fronds", min: 3, max: 32, initial: 15 };
-export default function draw({ context, rng, time = 0, detail = 15 }) {
+export const gesture = "Comb the fronds sideways and watch them spring back.";
+export default function draw({ touch, context, rng, time = 0, detail = 15 }) {
   let x;
 
   var rr = rng;
@@ -11,17 +12,29 @@ export default function draw({ context, rng, time = 0, detail = 15 }) {
     var r = simplex.noise2D(6, 0.9);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
     function drawLeaf() {
       context.beginPath();
       context.moveTo(0, 0);
-      const bend = time
+      let bend = time
         ? 32 *
           Math.cos(ang) *
           (Math.sin(time * 2 + ang * 0.2) + 0.3 * Math.sin(time * 4))
         : 0;
+      if (p) {
+        const along =
+          -(p.x - 250) * Math.sin(ang) + (p.y - 250) * Math.cos(ang);
+        const across =
+          (p.x - 250) * Math.cos(ang) + (p.y - 250) * Math.sin(ang);
+        if (along > 0)
+          bend +=
+            p.strength *
+            Math.exp(-(across * across) / 3000) *
+            (p.dx * Math.cos(ang) + p.dy * Math.sin(ang) + 38);
+      }
       context.quadraticCurveTo(0, 110, bend, 220);
       context.stroke();
       for (x = 0; x < 22; x++) {

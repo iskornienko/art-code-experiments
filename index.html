@@ -11,7 +11,12 @@
   </header>
   <main>
     <section>
-      <canvas id="print" aria-label="Selected artwork"></canvas>
+      <canvas
+        id="print"
+        aria-label="Selected artwork"
+        aria-describedby="gesture"
+      ></canvas>
+      <span id="gesture"></span>
     </section>
     <aside>
       <small id="number"></small>
@@ -56,5 +61,10 @@
     <button id="close">Close ×</button> <a download>Download sketch</a>
     <pre></pre>
   </dialog>
+  <footer id="origin-note">
+    I created this repo on May 28, 2022, before I used generative AI. I gave it
+    a quick AI-assisted cleanup for fun, without checking whether the idea is
+    still relevant or useful. Treat it as a playground.
+  </footer>
   <script type="module" src="app.js"></script>
 </html>

@@ -1,5 +1,6 @@
 import SimplexNoise from "simplex-noise";
 
+import { bodies } from "../src/bodies.js";
 export const rule =
   "Place shallow ellipses closer together as they recede toward the horizon.";
 export const physics = "Buoyancy on a swell";
@@ -9,7 +10,8 @@ export const parameter = {
   max: 140,
   initial: 100,
 };
-export default function draw({ context, rng, time = 0, detail = 100 }) {
+export const gesture = "Glide a lily pad into another and release it to drift.";
+export default function draw({ touch, context, rng, time = 0, detail = 100 }) {
   let z;
 
   var rr = rng;
@@ -18,6 +20,7 @@ export default function draw({ context, rng, time = 0, detail = 100 }) {
     var r = simplex.noise2D(6, 0.9);
     return r;
   }
+  const scene = touch && bodies(touch, true);
   const width = 500,
     height = 500;
   {
@@ -60,7 +63,8 @@ export default function draw({ context, rng, time = 0, detail = 100 }) {
         3.5 * Math.log(Math.max(0.1, x)) * (((width / 3) * 2) / rows) +
         280;
       context.save();
-      context.translate(width / 2 + random() * (rows - x) * 30, z);
+      const center = width / 2 + random() * (rows - x) * 30;
+      context.translate(center, z);
       if (time) {
         const phase = time * 2 - z * 0.032;
         const depth = 1 - x / rows;
@@ -68,11 +72,12 @@ export default function draw({ context, rng, time = 0, detail = 100 }) {
           11 * depth * Math.cos(phase),
           8 * depth * Math.sin(phase),
         );
-        context.rotate(0.07 * Math.cos(phase));
       }
       var r1 = 2 + (1 - x / rows) * detail;
       var r2 = (1 - x / rows) * 16;
       var bh = 2 + (1 - x / rows) * 10;
+      scene?.place(context, center, z, r1, r2 + bh / 2);
+      if (time) context.rotate(0.07 * Math.cos(time * 2 - z * 0.032));
       drawLilly(context, r1, r2, bh);
       context.restore();
     }

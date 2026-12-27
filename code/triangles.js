@@ -1,9 +1,11 @@
 export const rule = "Outline adjoining triangles in sampled colours.";
 export const physics = "Coupled oscillators";
 export const parameter = { label: "Amplitude", min: 20, max: 100, initial: 60 };
-export default function draw({ context, rng, time = 0, detail = 60 }) {
+export const gesture = "Pull the fan of red threads through a single point.";
+export default function draw({ touch, context, rng, time = 0, detail = 60 }) {
   let mid;
 
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
@@ -36,7 +38,15 @@ export default function draw({ context, rng, time = 0, detail = 60 }) {
       context.strokeStyle = clr[Math.floor(clr.length * rng())];
       context.beginPath();
       context.moveTo(last[0], last[1]);
-      context.lineTo(mid[0], mid[1]);
+      if (p) {
+        const f = p.strength;
+        context.quadraticCurveTo(
+          (last[0] + mid[0]) * 0.5 * (1 - f) + (p.x + p.dx - 15) * f,
+          (last[1] + mid[1]) * 0.5 * (1 - f) + (p.y + p.dy - 250) * f,
+          mid[0],
+          mid[1],
+        );
+      } else context.lineTo(mid[0], mid[1]);
       context.stroke();
       last = current;
     }

@@ -2,13 +2,15 @@ import SimplexNoise from "simplex-noise";
 export const rule = "Halve the width of each successive ring of eyes.";
 export const parameter = { label: "Eye size", min: 90, max: 230, initial: 180 };
 export const physics = "Magnetic attraction";
-export default function draw({ context, rng, time = 0, detail = 180 }) {
+export const gesture = "Lead the eyes with your fingertip.";
+export default function draw({ touch, context, rng, time = 0, detail = 180 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
     var r = simplex.noise2D(6, 0.9);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
@@ -43,6 +45,14 @@ export default function draw({ context, rng, time = 0, detail = 180 }) {
         const length = Math.hypot(dx, dy) + 12;
         r += (margin * 1.3 * dx) / length;
         c += (margin * 1.3 * dy) / length;
+      }
+      if (p) {
+        const center = touch.point(context, margin * 3, margin * 3);
+        const dx = p.x + p.dx - center.x,
+          dy = p.y + p.dy - center.y;
+        const scale = (margin * 1.55) / (Math.hypot(dx, dy) + 6);
+        r += (margin * 1.7 + dx * scale - r) * p.strength;
+        c += (margin * 1.7 + dy * scale - c) * p.strength;
       }
       context.translate(r, c);
       context.fillStyle = clr[Math.floor(clr.length * random())];
