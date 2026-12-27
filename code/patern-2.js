@@ -4,7 +4,8 @@ export const rule =
   "Vary the weight and colour of six-sided outlines around a common centre.";
 export const physics = "Resonant shells";
 export const parameter = { label: "Shell count", min: 5, max: 50, initial: 32 };
-export default function draw({ context, rng, time = 0, detail = 32 }) {
+export const gesture = "Twist the shells and release the torsion.";
+export default function draw({ touch, context, rng, time = 0, detail = 32 }) {
   let wD, hD;
 
   var rr = rng;
@@ -13,6 +14,7 @@ export default function draw({ context, rng, time = 0, detail = 32 }) {
     var r = simplex.noise2D(6, 0.9);
     return r;
   }
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
@@ -53,7 +55,14 @@ export default function draw({ context, rng, time = 0, detail = 32 }) {
         .lighten((x / 35) * 100)
         .toString();
       const compression = time ? 1 + 0.18 * Math.sin(3 * time - x * 0.47) : 1;
+      if (p) {
+        context.save();
+        context.rotate(
+          (0.38 + (p.dx - p.dy) * 0.012) * Math.exp(-x / 12) * p.strength,
+        );
+      }
       dT(context, w * wD * compression, (h * hD) / compression);
+      if (p) context.restore();
     }
     context.restore();
     context.fillStyle = "#3C3C3B";

@@ -7,13 +7,15 @@ export const parameter = {
   initial: 30,
 };
 export const physics = "Solar arc";
-export default function draw({ context, rng, time = 0, detail = 30 }) {
+export const gesture = "Tap the sky to launch a firework above the roofs.";
+export default function draw({ touch, context, rng, time = 0, detail = 30 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
     var r = simplex.noise2D(6, 0.9);
     return r;
   }
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
@@ -86,6 +88,8 @@ export default function draw({ context, rng, time = 0, detail = 30 }) {
     }
     context.lineTo(width, 0);
     context.fill();
+    context.save();
+    context.clip();
     if (time) {
       context.save();
       context.clip();
@@ -101,6 +105,36 @@ export default function draw({ context, rng, time = 0, detail = 30 }) {
       context.fill();
       context.restore();
     }
+    if (p) {
+      context.save();
+      const t = p.held ? p.age % 1.7 : p.age,
+        x = p.x + p.dx,
+        y = Math.min(235, p.y + p.dy);
+      context.lineWidth = 2;
+      if (t < 0.32) {
+        context.fillStyle = "#fff";
+        context.fillRect(x, 340 + ((y - 340) * t) / 0.32, 3, 19);
+      } else {
+        const s = t - 0.32;
+        context.globalAlpha = Math.max(0, 1 - s * 0.8);
+        for (let j = 0; j < 60; j++) {
+          const speed = 65 + ((j * 53) % 127),
+            angle = j * 2.4;
+          context.strokeStyle = ["#fff", "#dc3523", "#ffdb52", "#6938a4"][
+            j % 4
+          ];
+          context.beginPath();
+          for (const a of [s * 0.86, s])
+            context.lineTo(
+              x + speed * Math.cos(angle) * a,
+              y + speed * Math.sin(angle) * a + 110 * a * a,
+            );
+          context.stroke();
+        }
+      }
+      context.restore();
+    }
+    context.restore();
     context.fillStyle = "#3C3C3B";
     context.fillRect(0, 0, width, 20);
     context.fillRect(0, 0, 20, height);

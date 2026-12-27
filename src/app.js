@@ -1,3 +1,4 @@
+import { Touch, bind } from "./touch.js";
 import Alea from "alea";
 import pieces from "../dist/catalog.js";
 const $ = (q) => document.querySelector(q),
@@ -6,6 +7,7 @@ const names = Object.keys(pieces);
 const query = new URLSearchParams(location.search);
 let name = names.includes(query.get("study")) ? query.get("study") : "splits";
 function configure() {
+  $("#gesture").textContent = pieces[name].gesture || "";
   $("#effect").textContent = pieces[name].physics || "";
   $("#motion").hidden = !pieces[name].physics;
 
@@ -62,6 +64,7 @@ function render(
   options = {},
   time = 0,
   rng = Alea(String(options.seed ?? 24)),
+  touch,
 ) {
   const { angle = 0, zoom = 100, hue = 0, paper = "#ffffff" } = options;
   const layer = layers.get(canvas) || document.createElement("canvas");
@@ -72,7 +75,10 @@ function render(
   context.rotate((angle * Math.PI) / 180);
   context.scale((size * zoom) / 50000, (size * zoom) / 50000);
   context.translate(-250, -250);
+
+  touch?.frame(context);
   pieces[id].default({
+    touch,
     context,
     rng,
     time,
@@ -85,30 +91,53 @@ function render(
   output.drawImage(layer, 0, 0);
 }
 const settings = () => Object.fromEntries(new FormData(form));
-let frame,
+let session,
+  frame,
+  previous,
+  rewind,
+  options,
   elapsed = 0;
+const surface = $("#print");
+function paint() {
+  render(surface, 1000, name, options, elapsed, rewind(), session);
+}
+function wake() {
+  if (frame) return;
+  previous = performance.now();
+  frame = requestAnimationFrame(tick);
+}
+function tick(now) {
+  const delta = now - previous;
+  if (delta >= 1000 / 60 - 1) {
+    previous = now;
+    const dt = Math.min(delta, 80) / 1000;
+    session.advance(dt);
+    if (options.physics) elapsed += dt;
+    paint();
+  }
+  frame =
+    delta < 1000 / 60 - 1 || options.physics || session.tasks.size
+      ? requestAnimationFrame(tick)
+      : null;
+}
 function play() {
   cancelAnimationFrame(frame);
-  elapsed = 0;
-  const options = settings(),
-    surface = $("#print");
-  if (!options.physics) {
-    render(surface, 1000, name, options);
-    return;
+  frame = null;
+  const next = settings();
+  if (
+    !session ||
+    next.seed !== options.seed ||
+    next.detail !== options.detail
+  ) {
+    session = new Touch();
+    rewind = sequence(next.seed);
   }
-  const rewind = sequence(options.seed);
-  let previous = performance.now();
-  function tick(now) {
-    const delta = now - previous;
-    if (delta >= 1000 / 30) {
-      previous = now;
-      elapsed += Math.min(delta, 100) / 1000;
-      render(surface, 1000, name, options, elapsed, rewind());
-    }
-    frame = requestAnimationFrame(tick);
-  }
-  tick(previous + 34);
+  options = next;
+  elapsed = options.physics ? 0.034 : 0;
+  paint();
+  if (options.physics || session.tasks.size) wake();
 }
+bind(surface, () => session, wake);
 function update() {
   $("#number").textContent =
     "Nº " +
@@ -135,6 +164,7 @@ for (const id of names) {
   $("nav").append(b);
   render(c, 260, id);
   b.onclick = () => {
+    session = null;
     form.reset();
     name = id;
     configure();
@@ -151,6 +181,7 @@ $("#shuffle").onclick = () => {
   update();
 };
 $("#reset").onclick = () => {
+  session = null;
   form.reset();
   update();
 };
@@ -165,7 +196,12 @@ $("#share").onclick = async () => {
 $("#save").onclick = () => {
   const c = document.createElement("canvas"),
     a = document.createElement("a");
-  render(c, 3000, name, settings(), elapsed);
+  const snapshot = Object.assign(new Touch(), {
+    data: session.data,
+    pull: session.pull,
+  });
+
+  render(c, 3000, name, options, elapsed, rewind(), snapshot);
   c.toBlob((blob) => {
     a.href = URL.createObjectURL(blob);
     a.download = name + "-" + settings().seed + ".png";

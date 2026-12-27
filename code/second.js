@@ -6,7 +6,9 @@ export const parameter = {
   max: 90,
   initial: 50,
 };
-export default function draw({ context, rng, time = 0, detail = 50 }) {
+export const gesture = "Sweep the reeds aside to reveal the sea.";
+export default function draw({ touch, context, rng, time = 0, detail = 50 }) {
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
@@ -44,6 +46,18 @@ export default function draw({ context, rng, time = 0, detail = 50 }) {
         var a = 13 - rng() * 26;
         var l = 5 - rng() * 10;
         var c = tikiCol[Math.floor(rng() * tikiCol.length)];
+        if (p) {
+          const dx = x * tikiWidth - p.x - p.dx,
+            dy = ty - p.y - p.dy;
+          context.translate(
+            -145 *
+              p.strength *
+              Math.exp(-(dy * dy) / 19000) *
+              Math.min(1, Math.max(0, (x * tikiWidth - 70) / 160)) *
+              Math.exp(-(dx * dx) / 105000),
+            0,
+          );
+        }
         context.rotate(
           (a * Math.PI) / 180 +
             (time ? 0.2 * Math.sin(time * 2 - x * 0.07 + ty * 0.01) : 0),

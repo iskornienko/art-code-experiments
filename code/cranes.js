@@ -7,7 +7,15 @@ export const parameter = {
   initial: 115,
 };
 export const physics = "Suspended loads";
-export default function draw({ context: c, rng, time = 0, detail = 115 }) {
+export const gesture =
+  "Grab a load, lift it to slacken the cable, then let go.";
+export default function draw({
+  touch,
+  context: c,
+  rng,
+  time = 0,
+  detail = 115,
+}) {
   c.fillStyle = "#7dabda";
   c.fillRect(0, 0, 500, 500);
   c.strokeStyle = "#15242e";
@@ -45,16 +53,95 @@ export default function draw({ context: c, rng, time = 0, detail = 115 }) {
     const angle = time
       ? 0.22 * Math.sin(time * Math.sqrt(680 / length) + i)
       : 0;
-    const hook = x + 83 + length * Math.sin(angle),
+    let hook = x + 83 + length * Math.sin(angle),
       y = top + length * Math.cos(angle);
+    const anchor = x + 83;
+    const body = touch?.data[i];
+    if (body) {
+      const blend =
+        time && body.age ? Math.max(0, Math.min(1, (body.age - 2) / 4)) : 0;
+      const theta = Math.atan2(body.x, body.y) * (1 - blend) + angle * blend;
+      const radius = Math.hypot(body.x, body.y);
+      hook = anchor + radius * Math.sin(theta);
+      y = top + radius * Math.cos(theta);
+    }
+    touch?.targets.push({ i, anchor, top, hook, y, length });
     c.beginPath();
-    c.moveTo(x + 83, top);
-    c.lineTo(hook, y);
+    c.moveTo(anchor, top);
+    const slack = length - Math.hypot(hook - anchor, y - top);
+    if (slack > 0.1)
+      c.quadraticCurveTo(
+        (anchor + hook) / 2 + Math.sqrt(slack * length) * 0.5,
+        (top + y) / 2 + Math.sqrt(slack * length),
+        hook,
+        y,
+      );
+    else c.lineTo(hook, y);
     c.stroke();
     c.fillStyle = ["#f8cb48", "#f8653f", "#f1faf5"][i];
     c.fillRect(hook - 19, y, 38, 27);
     c.strokeRect(hook - 19, y, 38, 27);
   }
+  if (touch)
+    touch.pick = (x, y) => {
+      const t = touch.targets.findLast(
+        (t) => Math.abs(t.hook - x) < 22 && y >= t.y - 4 && y <= t.y + 31,
+      );
+      if (!t) return;
+      const { anchor, top, hook, length, i } = t;
+      const b = (touch.data[i] = {
+        x: hook - anchor,
+        y: t.y - top,
+        vx: 0,
+        vy: 0,
+      });
+      touch.tasks.delete(i);
+      let last = performance.now();
+      function constrain() {
+        const d = Math.hypot(b.x, b.y);
+        if (d <= length) return;
+        const nx = b.x / d,
+          ny = b.y / d;
+        b.x = nx * length;
+        b.y = ny * length;
+        const out = Math.max(0, b.vx * nx + b.vy * ny);
+        b.vx -= out * nx;
+        b.vy -= out * ny;
+      }
+      return {
+        move(u, v) {
+          const dt = Math.max(0.016, (performance.now() - last) / 1000);
+          last = performance.now();
+          const ox = b.x,
+            oy = b.y;
+          b.x = hook - anchor + u - x;
+          b.y = t.y - top + v - y;
+          constrain();
+          b.vx = Math.max(-340, Math.min(340, (b.x - ox) / dt));
+          b.vy = Math.max(-340, Math.min(340, (b.y - oy) / dt));
+        },
+        end() {
+          if (performance.now() - last > 90) b.vx = b.vy = 0;
+          b.age = 0;
+          touch.run(i, (dt) => {
+            b.age += dt;
+            b.vy += 680 * dt;
+            b.vx *= Math.exp(-0.82 * dt);
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+            constrain();
+            if (
+              b.age > 6 &&
+              Math.abs(b.x) + Math.abs(b.vx) + Math.abs(length - b.y) < 0.4
+            ) {
+              delete touch.data[i];
+              return false;
+            }
+            return true;
+          });
+        },
+      };
+    };
   c.strokeStyle = "#3c3c3b";
   c.lineWidth = 20;
   c.strokeRect(10, 10, 480, 480);

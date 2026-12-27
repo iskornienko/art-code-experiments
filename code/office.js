@@ -1,4 +1,5 @@
 import tinycolor from "tinycolor2";
+import { bodies } from "../src/bodies.js";
 export const rule = "Arrange chairs by translating and rotating a single plan.";
 export const physics = "Spring-return swivels";
 export const parameter = {
@@ -7,7 +8,9 @@ export const parameter = {
   max: 15,
   initial: 10,
 };
-export default function draw({ context, rng, time = 0, detail = 10 }) {
+export const gesture = "Drag a chair along a row to push its neighbours.";
+export default function draw({ touch, context, rng, time = 0, detail = 10 }) {
+  const scene = touch && bodies(touch, false);
   const random = rng;
   function roundRect(ctx, x, y, width, height, radius, fill, stroke) {
     if (typeof stroke === "undefined") {
@@ -62,6 +65,13 @@ export default function draw({ context, rng, time = 0, detail = 10 }) {
       }
       context.save();
       context.translate(chairX, chairY);
+      scene?.place(
+        context,
+        chairX,
+        chairY,
+        chairRadius * 1.24,
+        chairRadius * 1.24,
+      );
       context.rotate(rotation);
       if (time) {
         const elapsed = (time + chairX / 150 + chairY / 200) % 4;
@@ -110,6 +120,7 @@ export default function draw({ context, rng, time = 0, detail = 10 }) {
       context.restore();
     }
     function drawTable(tableX, tableY, tableW, tableH) {
+      scene?.walls.push([tableX, tableY, tableW, tableH]);
       context.fillStyle = "#999";
       roundRect(context, tableX, tableY, tableW, tableH, 4, "blue", false);
 

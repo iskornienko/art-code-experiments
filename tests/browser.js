@@ -1,3 +1,4 @@
+import { gestures } from "./gestures.js";
 import { chromium } from "playwright";
 import { context } from "esbuild";
 import assert from "node:assert/strict";
@@ -14,6 +15,7 @@ try {
   });
   await page.goto("http://127.0.0.1:" + port);
 
+  await gestures(page);
   const previews = await page
     .locator("nav canvas")
     .evaluateAll((cs) =>

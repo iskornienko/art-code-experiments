@@ -4,7 +4,9 @@ export const rule =
   "Pick a fresh junction inside every tile while keeping edge connections aligned.";
 export const physics = "Vibrating junctions";
 export const parameter = { label: "Node radius", min: 1, max: 9, initial: 5 };
-export default function draw({ context, rng, time = 0, detail = 5 }) {
+export const gesture =
+  "Tap the mesh to send a shock through its coloured knots.";
+export default function draw({ touch, context, rng, time = 0, detail = 5 }) {
   let circleRad, squareSize, color, d;
 
   const noise = (next) => new SimplexNoise(next).noise2D(6, 0.9);
@@ -12,6 +14,7 @@ export default function draw({ context, rng, time = 0, detail = 5 }) {
     const r = rng.noise ? rng.noise(noise) : noise(rng);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
@@ -46,6 +49,18 @@ export default function draw({ context, rng, time = 0, detail = 5 }) {
             Math.sin((Math.PI * y) / numSquares);
           xP += 7 * mode * Math.sin(5 * time);
           yP += 7 * mode * Math.cos(4 * time);
+        }
+        if (p) {
+          const dx = offY + xP - p.x - p.dx,
+            dy = offX + yP - p.y - p.dy;
+          const r = Math.hypot(dx, dy);
+          const f =
+            (22 *
+              Math.cos(r * 0.04 - p.age * 12) *
+              Math.exp(-(((r - 270 * (p.age % 2)) / 74) ** 2))) /
+            (r + 2);
+          xP += dx * f;
+          yP += dy * f;
         }
         color = clr[Math.floor(clr.length * random())];
         context.fillStyle = color;

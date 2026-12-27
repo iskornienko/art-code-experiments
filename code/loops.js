@@ -7,13 +7,15 @@ export const parameter = {
   max: 40,
   initial: 20,
 };
-export default function draw({ context, rng, time = 0, detail = 20 }) {
+export const gesture = "Tap to send a bright bead through the bends.";
+export default function draw({ touch, context, rng, time = 0, detail = 20 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
     var r = simplex.noise2D(6, 0.9);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
@@ -35,6 +37,8 @@ export default function draw({ context, rng, time = 0, detail = 20 }) {
     context.translate(center[0], center[1]);
     var ar = [];
     var ll = [];
+    const segments = [];
+    let distance = 0;
     for (var x = 0; x < 15; x++) {
       var l = 20 + random() * 80;
       var r = detail;
@@ -47,7 +51,19 @@ export default function draw({ context, rng, time = 0, detail = 20 }) {
       context.lineTo(l, 0);
       context.stroke();
       context.strokeStyle = clrz[Math.floor(clrz.length * random())];
-      if (random() > 0.5) {
+      const up = random() > 0.5;
+      if (p) {
+        segments.push({
+          start: distance,
+          l,
+          r,
+          dir: up ? -1 : 1,
+          matrix: context.getTransform(),
+          point: touch.point(context, l / 2, 0),
+        });
+        distance += l + (r * Math.PI) / 2;
+      }
+      if (up) {
         context.beginPath();
         context.arc(l, 0 - r, r, Math.PI * 2, Math.PI / 2, false);
         context.stroke();
@@ -69,6 +85,29 @@ export default function draw({ context, rng, time = 0, detail = 20 }) {
         context.translate(l + r, r);
         context.rotate(Math.PI * 2 + Math.PI / 2);
         ar.push(0);
+      }
+    }
+    if (p) {
+      const near = (s) => Math.hypot(s.point.x - p.x, s.point.y - p.y);
+      const first = segments.reduce((a, b) => (near(a) < near(b) ? a : b));
+      for (let j = 9; j >= 0; j--) {
+        const position =
+          (first.start + first.l / 2 + 420 * p.age - j * 6 + distance) %
+          distance;
+        const s = segments.findLast((s) => s.start <= position);
+        const d = position - s.start,
+          angle = Math.max(0, d - s.l) / s.r;
+        context.setTransform(s.matrix);
+        context.beginPath();
+        context.arc(
+          Math.min(s.l, d) + s.r * Math.sin(angle),
+          s.dir * s.r * (1 - Math.cos(angle)),
+          8 - j * 0.65,
+          0,
+          7,
+        );
+        context.fillStyle = j ? "#ffe268" : "#131619";
+        context.fill();
       }
     }
     context.restore();

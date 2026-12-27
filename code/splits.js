@@ -7,13 +7,15 @@ export const parameter = {
   initial: 60,
 };
 export const physics = "Hydraulic pressure";
-export default function draw({ context, rng, time = 0, detail = 60 }) {
+export const gesture = "Pull a piston along its track and release the spring.";
+export default function draw({ touch, context, rng, time = 0, detail = 60 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
     var r = simplex.noise2D(6, 0.9);
     return Math.abs(r);
   }
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
@@ -30,6 +32,16 @@ export default function draw({ context, rng, time = 0, detail = 60 }) {
       context.fillStyle = cols[Math.floor(random() * cols.length)];
       if (Math.floor(Math.min(w, h) - MIN_DIMENTION) / MIN_DIMENTION < 0.1) {
         context.save();
+        if (p) {
+          const at = touch.point(context);
+          if (p.x >= at.x && p.x < at.x + w && p.y >= at.y && p.y < at.y + h) {
+            const travel =
+              Math.min(0.88, 0.16 + Math.abs(w > h ? p.dx / w : p.dy / h)) *
+              p.strength;
+            context.translate(w > h ? w * travel : 0, w > h ? 0 : h * travel);
+            context.scale(w > h ? 1 - travel : 1, w > h ? 1 : 1 - travel);
+          }
+        }
         if (time) {
           const stroke = 0.22 * (1 - Math.cos(2.4 * time - piston++ * 0.62));
           if (w > h) context.translate(w * stroke, 0);

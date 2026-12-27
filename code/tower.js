@@ -6,7 +6,9 @@ export const parameter = {
   max: 220,
   initial: 160,
 };
-export default function draw({ context, rng, time = 0, detail = 160 }) {
+export const gesture = "Press near a mast to broadcast a radio signal.";
+export default function draw({ touch, context, rng, time = 0, detail = 160 }) {
+  const p = touch?.pull;
   const width = 500,
     height = 500;
   {
@@ -80,6 +82,19 @@ export default function draw({ context, rng, time = 0, detail = 160 }) {
           0,
           0,
         );
+      if (p && Math.max(0, Math.min(4, Math.round((p.x - 70) / 90))) === z) {
+        context.save();
+        context.lineWidth = 2;
+        for (let ring = 0; ring < 4; ring++) {
+          const r = (p.age * 135 + ring * 44) % 176;
+          context.globalAlpha = 1 - r / 176;
+          context.strokeStyle = "#fff";
+          context.beginPath();
+          context.arc(10, -ht, r, 0, 7);
+          context.stroke();
+        }
+        context.restore();
+      }
       var bW = 20;
       var tW = bW - bW * rng();
 

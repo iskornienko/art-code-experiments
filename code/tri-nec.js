@@ -7,7 +7,8 @@ export const parameter = {
   max: 44,
   initial: 30,
 };
-export default function draw({ context, rng, time = 0, detail = 30 }) {
+export const gesture = "Spin a ring of triangles like a flywheel.";
+export default function draw({ touch, context, rng, time = 0, detail = 30 }) {
   let y;
 
   var rr = rng;
@@ -16,6 +17,25 @@ export default function draw({ context, rng, time = 0, detail = 30 }) {
     var r = simplex.noise2D(6, 0.9);
     return Math.abs(r);
   }
+  if (touch)
+    touch.pick = (x, y) => {
+      const ring = (touch.data.ring = { x, y, angle: 0 });
+      touch.tasks.delete("spin");
+      return {
+        move(u, v) {
+          ring.angle = (u - x) * 0.002 - (v - y) * 0.009;
+        },
+        end() {
+          let velocity = ring.angle * 2;
+          touch.run("spin", (dt) => {
+            velocity *= Math.exp(-2.8 * dt);
+            ring.angle += velocity * dt;
+            return Math.abs(velocity) > 0.001;
+          });
+        },
+      };
+    };
+  const p = touch?.data.ring;
   const width = 500,
     height = 500;
   {
@@ -50,6 +70,12 @@ export default function draw({ context, rng, time = 0, detail = 30 }) {
         if (d > rr[a] * 2) {
           context.save();
           if (time) context.rotate(time * 0.3 * (100 / dd[a]) ** 1.5);
+          if (p) {
+            const f = Math.exp(
+              -(((dd[a] - Math.hypot(p.x - 500, p.y - 250)) / 46) ** 2),
+            );
+            context.rotate(f * p.angle);
+          }
           context.translate(x, y);
           context.rotate(theta + Math.PI * 3);
           context.beginPath();
