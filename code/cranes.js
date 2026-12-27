@@ -1,239 +1,148 @@
-const canvasSketch = require('canvas-sketch');
-const SimplexNoise = require('simplex-noise');
-const math = require('mathjs');
-const Alea = require('alea');
-var tinycolor = require("tinycolor2");
-
-const settings = {
-  dimensions:[ 500, 500 ],
-  animate: false,
-  pixelsPerInch: 10,
-  units: 'in'
+export const rule =
+  "Brace each mast with alternating diagonals. Longer cables make slower pendulums.";
+export const parameter = {
+  label: "Cable length",
+  min: 50,
+  max: 185,
+  initial: 115,
 };
-
-var rr;
-
-function random() {
-	var simplex = new SimplexNoise(rr);
-	var r = simplex.noise2D(6, .9);
-	return Math.abs(r);
+export const physics = "Suspended loads";
+export const gesture =
+  "Grab a load, lift it to slacken the cable, then let go.";
+export default function draw({
+  touch,
+  context: c,
+  rng,
+  time = 0,
+  detail = 115,
+}) {
+  c.fillStyle = "#7dabda";
+  c.fillRect(0, 0, 500, 500);
+  c.strokeStyle = "#15242e";
+  c.lineWidth = 2;
+  function truss(length, width) {
+    c.beginPath();
+    c.rect(0, 0, length, width);
+    c.moveTo(0, 0);
+    const count = Math.ceil(length / width);
+    for (let i = 1; i <= count; i++)
+      c.lineTo((length * i) / count, (i % 2) * width);
+    c.stroke();
+  }
+  for (let i = 0; i < 3; i++) {
+    const x = 70 + 165 * i,
+      top = 64 + i * 72 + rng() * 45;
+    c.save();
+    c.translate(x, top);
+    c.rotate(Math.PI / 2);
+    truss(500 - top, 18);
+    c.restore();
+    c.save();
+    c.translate(x - 54, top - 16);
+    truss(179, 16);
+    c.restore();
+    c.beginPath();
+    c.moveTo(x - 54, top - 16);
+    c.lineTo(x - 10, top - 55);
+    c.lineTo(x + 125, top - 16);
+    c.stroke();
+    c.fillStyle = "#15242e";
+    c.fillRect(x - 55, top - 16, 27, 24);
+    const length = detail * (0.68 + rng() * 0.5);
+    // Small-angle pendulum, in canvas units per second squared.
+    const angle = time
+      ? 0.22 * Math.sin(time * Math.sqrt(680 / length) + i)
+      : 0;
+    let hook = x + 83 + length * Math.sin(angle),
+      y = top + length * Math.cos(angle);
+    const anchor = x + 83;
+    const body = touch?.data[i];
+    if (body) {
+      const blend =
+        time && body.age ? Math.max(0, Math.min(1, (body.age - 2) / 4)) : 0;
+      const theta = Math.atan2(body.x, body.y) * (1 - blend) + angle * blend;
+      const radius = Math.hypot(body.x, body.y);
+      hook = anchor + radius * Math.sin(theta);
+      y = top + radius * Math.cos(theta);
+    }
+    touch?.targets.push({ i, anchor, top, hook, y, length });
+    c.beginPath();
+    c.moveTo(anchor, top);
+    const slack = length - Math.hypot(hook - anchor, y - top);
+    if (slack > 0.1)
+      c.quadraticCurveTo(
+        (anchor + hook) / 2 + Math.sqrt(slack * length) * 0.5,
+        (top + y) / 2 + Math.sqrt(slack * length),
+        hook,
+        y,
+      );
+    else c.lineTo(hook, y);
+    c.stroke();
+    c.fillStyle = ["#f8cb48", "#f8653f", "#f1faf5"][i];
+    c.fillRect(hook - 19, y, 38, 27);
+    c.strokeRect(hook - 19, y, 38, 27);
+  }
+  if (touch)
+    touch.pick = (x, y) => {
+      const t = touch.targets.findLast(
+        (t) => Math.abs(t.hook - x) < 22 && y >= t.y - 4 && y <= t.y + 31,
+      );
+      if (!t) return;
+      const { anchor, top, hook, length, i } = t;
+      const b = (touch.data[i] = {
+        x: hook - anchor,
+        y: t.y - top,
+        vx: 0,
+        vy: 0,
+      });
+      touch.tasks.delete(i);
+      let last = performance.now();
+      function constrain() {
+        const d = Math.hypot(b.x, b.y);
+        if (d <= length) return;
+        const nx = b.x / d,
+          ny = b.y / d;
+        b.x = nx * length;
+        b.y = ny * length;
+        const out = Math.max(0, b.vx * nx + b.vy * ny);
+        b.vx -= out * nx;
+        b.vy -= out * ny;
+      }
+      return {
+        move(u, v) {
+          const dt = Math.max(0.016, (performance.now() - last) / 1000);
+          last = performance.now();
+          const ox = b.x,
+            oy = b.y;
+          b.x = hook - anchor + u - x;
+          b.y = t.y - top + v - y;
+          constrain();
+          b.vx = Math.max(-340, Math.min(340, (b.x - ox) / dt));
+          b.vy = Math.max(-340, Math.min(340, (b.y - oy) / dt));
+        },
+        end() {
+          if (performance.now() - last > 90) b.vx = b.vy = 0;
+          b.age = 0;
+          touch.run(i, (dt) => {
+            b.age += dt;
+            b.vy += 680 * dt;
+            b.vx *= Math.exp(-0.82 * dt);
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+            constrain();
+            if (
+              b.age > 6 &&
+              Math.abs(b.x) + Math.abs(b.vx) + Math.abs(length - b.y) < 0.4
+            ) {
+              delete touch.data[i];
+              return false;
+            }
+            return true;
+          });
+        },
+      };
+    };
+  c.strokeStyle = "#3c3c3b";
+  c.lineWidth = 20;
+  c.strokeRect(10, 10, 480, 480);
 }
-
-
-const sketch = () => {
-
-  return ({ context, width, height, playhead }) => {
-
-	function line_intersect(x1, y1, x2, y2, x3, y3, x4, y4)
-	{
-	    var ua, ub, denom = (y4 - y3)*(x2 - x1) - (x4 - x3)*(y2 - y1);
-	    if (denom == 0) {
-	        return null;
-	    }
-	    ua = ((x4 - x3)*(y1 - y3) - (y4 - y3)*(x1 - x3))/denom;
-	    ub = ((x2 - x1)*(y1 - y3) - (y2 - y1)*(x1 - x3))/denom;
-	    return {
-	        x: x1 + ua * (x2 - x1),
-	        y: y1 + ua * (y2 - y1),
-	        seg1: ua >= 0 && ua <= 1,
-	        seg2: ub >= 0 && ub <= 1
-	    };
-	}
-	
-
-
-	
-
-	function drawCrossStitch(lp, rightPole, leftPole, clr) {
-		var np;
-
-		var x = 0;
-
-		context.beginPath();
-		context.moveTo(width,0)
-		context.lineTo(lp.x,lp.y);
-		while (true) {
-
-			var inL = x % 2 == 0 ? rightPole : leftPole;
-			var inT = x % 2 == 0 ? [[lp.x,lp.y], [lp.x+bW, lp.y-bW]] : [[lp.x,lp.y], [lp.x-bW, lp.y-bW]];
-
-			np = line_intersect(inL[0][0], inL[0][1], inL[1][0], inL[1][1], inT[0][0], inT[0][1], inT[1][0], inT[1][1])
-
-			if(Math.abs(np.y) > ht)
-				break;
-
-			context.lineTo(lp.x,lp.y);
-			context.lineTo(np.x,np.y);
-
-			lp = np;
-			x = x+1;
-
-			//rightPole = [[20+random()*50,0],[20+random()*50,30]]
-
-			//leftPole = [[1-width/8-random()*width/,0],[1-width/10-random()*width/10,30]]
-		}
-		context.lineTo(width,width)
-
-		var clr = ['#7dabda', '#e4c2d0', '#2c7c4c', '#648cac', '#b4ccce','#315741'];
-
-		context.fillStyle = clr[Math.floor(clr.length*random())]//clr;
-		context.fill();
-	}
-	
-
-	//fillStyle= '#ffffff';
-	//context.fillRect(0,0,width,height);
-
-
-	var rr = [];
-	var dd = [];
-
-	var b = 10
-	var x = b;
-
-	while (x < width) {
-
-		var r = 10+random()*30;
-		rr.push(r);
-
-		dd.push(rr.reduce((partialSum, a) => partialSum + a, 0)*2+b-r);
-
-		x += r;
-
-	}
-
-	console.log(rr,dd)
-
-	for (var x = 0; x < dd.length-1; x++) {
-		context.save()
-		context.translate(dd[x]-rr[x]/2-20, 0)
-
-		var ht = width;//60 + Math.random()*160;
-		var bW = 100;
-		var tW = bW-bW*Math.random();
-
-		clr = x%2 == 0 ? '#fff' : '#000';
-
-		drawCrossStitch({x: 0, y:0}, [[0,0],[0,70]], [[rr[x],0],[rr[x],70]], clr)
-
-		context.restore();
-
-	}
-
-
-
-
-	/*
-
-  	var cut = height - height/3;
-
-	var grd = context.createLinearGradient(0, cut, 0, 0);
-	grd.addColorStop(0, "rgb(255,173, 34)"); 
-	grd.addColorStop(1, "rgb(0,144,243)");
-
-  	context.fillStyle=grd;
-
-  	context.fillRect(0,0,width,height);
-
-
-  	context.fillStyle = '#000';
-
-	for(var z = 0; z < 5; z++) {
-		context.save();
-		context.translate(60+90*z,cut)
-
-		var ht = 60 + Math.random()*160;
-		var bW = 20;
-		var tW = bW-bW*Math.random();
-		var crossHeight = 2;
-
-		var leftPole = [[0,0], [bW/2-tW/2,1-ht]];
-		var rightPole = [[bW,0], [bW/2+tW/2,1-ht]];
-
-		context.lineWidth = 2;
-
-		context.beginPath();
-		context.moveTo(leftPole[0][0],leftPole[0][1]);
-		context.lineTo(leftPole[1][0],leftPole[1][1]);
-		context.stroke();
-
-		context.beginPath();
-		context.moveTo(rightPole[0][0],rightPole[0][1]);
-		context.lineTo(rightPole[1][0],rightPole[1][1]);
-		context.stroke();
-
-		context.beginPath();
-		context.moveTo(leftPole[1][0],leftPole[1][1]);
-		context.lineTo(rightPole[1][0],rightPole[1][1]);
-		context.stroke();
-
-		context.lineWidth = 1;
-		drawCrossStitch({x: 0, y:0}, rightPole, leftPole)
-		drawCrossStitch({x: rightPole[0][0], y:rightPole[0][1]}, rightPole, leftPole)
-
-
-		var posi = .6+Math.random()*.3;
-		var armLength = bW*.5+Math.random()*bW;
-
-		var li = line_intersect(0, 1-ht*posi, bW, 1-ht*posi, leftPole[0][0],leftPole[0][1], leftPole[1][0],leftPole[1][1])
-
-		context.beginPath();
-		context.moveTo(li.x,li.y);
-		context.lineTo(li.x-armLength,li.y);
-		context.stroke();
-
-		if (Math.random() < .5) {
-			context.arc(li.x-bW,li.y, bW/3, 0, 2 * Math.PI, false);
-		    context.fill()
-
-		} else {
-		    var rW = bW/3;
-		    var rL = bW;
-		    context.fillRect(li.x-armLength-rW, li.y-rL/2, rW, rL);
-		}
-
-
-		posi = .6+Math.random()*.3;
-		armLength = bW*.5+Math.random()*bW;
-
-		var li = line_intersect(0, 1-ht*posi, bW, 1-ht*posi, rightPole[0][0],rightPole[0][1], rightPole[1][0],rightPole[1][1])
-
-		context.beginPath();
-		context.moveTo(li.x,li.y);
-		context.lineTo(li.x+armLength,li.y);
-		context.stroke();
-
-		if (Math.random() < .5) {
-			context.arc(li.x+bW,li.y, bW/3, 0, 2 * Math.PI, false);
-		    context.fill()
-
-		} else {
-		    var rW = bW/3;
-		    var rL = bW;
-		    context.fillRect(li.x+armLength-rW, li.y-rL/2, rW, rL);
-		}
-
-
-		context.restore();
-
-	}
-
-	context.fillRect(0,cut,width,height)
-	*/
-	
-
-  	context.fillStyle='#3C3C3B';
-  	context.fillRect(0,0,width,20)
-  	context.fillRect(0,0,20,height)
-  	context.fillRect(0,width-20,height,20)
-  	context.fillRect(width-20,0,20,height)
-
-  };
-};
-
-var cnvs = canvasSketch(sketch, settings);
-setInterval(function () {
-	cnvs.then(function (x) {x.render();})
-}, 1000*60)
-
-
