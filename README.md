@@ -2,9 +2,13 @@
 
 Remix 31 short canvas experiments. Each began as a sketch made in 45 minutes or less.
 
-**Project history** · Ivan Kornienko built the original 2022 project before using generative AI. The current edition was cleaned up and expanded with AI assistance.
+**[▶ Launch the interactive gallery](https://iskornienko.github.io/art-code-experiments/)** · [Still preview](preview.png)
 
-![Form Studies running in Chromium](preview.png)
+[![Four of the 31 studies in motion, including swinging crane loads and windblown palm fronds.](preview.gif)](https://iskornienko.github.io/art-code-experiments/)
+
+Start in motion with [Cranes](https://iskornienko.github.io/art-code-experiments/?study=cranes&seed=24&physics=1), [Palm](https://iskornienko.github.io/art-code-experiments/?study=palm&seed=24&physics=1), [Lily pads](https://iskornienko.github.io/art-code-experiments/?study=lilly&seed=24&physics=1), [Pollen](https://iskornienko.github.io/art-code-experiments/?study=vase-pollen&seed=24&physics=1).
+
+**Project history** · Ivan Kornienko built the original 2022 project before using generative AI. The current edition was cleaned up and expanded with AI assistance.
 
 Pick a print in the index. Change the seed, hue or geometry, copy the edition URL, then export a 3000 × 3000 PNG. **View source** opens the exact drawing module.
 
@@ -23,7 +27,7 @@ npm ci
 npm start
 ```
 
-Open [localhost on port 4173](http://127.0.0.1:4173). The static build also works at the [Pages address](https://iskornienko.github.io/art-code-experiments/) once the deployment workflow is enabled and has run.
+Open [localhost on port 4173](http://127.0.0.1:4173).
 
 ### Make a study
 
@@ -40,6 +44,6 @@ npx playwright install chromium
 npm test
 ```
 
-The suite builds `dist/`, checks core behavior and runs Chromium against the built application. Use `CAPTURE=1 npm test` to refresh the preview. Pull requests run verification. For deployment, choose GitHub Actions as the Pages source and run the experience workflow on the default branch.
+The suite builds `dist/`, checks core behavior and runs Chromium against the built application. Use `CAPTURE=1 npm test` to refresh the still preview. Pull requests run verification. The published demo uses the static build on `gh-pages`. To switch to automatic deployment on default-branch updates, select GitHub Actions as the Pages source and run the experience workflow.
 
 [Earlier implementation · canvas-sketch](https://github.com/iskornienko/art-code-experiments/tree/4b243b9880d5c1f88b5c0b00334ff8ae548c30b3) · Original code is covered by [Apache 2.0](LICENSE). Original prints and sketch code retain their existing terms.
