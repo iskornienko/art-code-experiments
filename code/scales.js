@@ -1,11 +1,17 @@
 import SimplexNoise from "simplex-noise";
 import tinycolor from "tinycolor2";
 export const rule = "Overlap rows of circular scales.";
-export default function draw({ context, rng }) {
-  var rr = rng;
+export const physics = "Undulating rows";
+export const parameter = {
+  label: "Scale radius",
+  min: 10,
+  max: 46,
+  initial: 20,
+};
+export default function draw({ context, rng, time = 0, detail = 20 }) {
+  const noise = (next) => new SimplexNoise(next).noise2D(6, 0.9);
   function random() {
-    var simplex = new SimplexNoise(rr);
-    var r = simplex.noise2D(6, 0.9);
+    const r = rng.noise ? rng.noise(noise) : noise(rng);
     return Math.abs(r);
   }
   const width = 500,
@@ -16,7 +22,7 @@ export default function draw({ context, rng }) {
     context.fillStyle = "#000";
     context.lineWidth = 4;
     var clr = ["#5c7d72", "#a6d2c5", "#74ab9e", "#37776d"];
-    var r = 20;
+    var r = detail;
     var border = 20;
     var a = 0;
     for (var z = width - border; z > 0; z -= r) {
@@ -31,7 +37,10 @@ export default function draw({ context, rng }) {
         context.fillStyle = tinycolor(clr[Math.floor(random() * clr.length)])
           .lighten(5)
           .toString();
-        context.arc(x * r * 2, 0, r, 2 * Math.PI, false);
+        const lift = time
+          ? r * 0.36 * Math.sin(3 * time - x * 0.85 - a * 0.5)
+          : 0;
+        context.arc(x * r * 2, lift, r, 0, Math.PI * 2);
         context.stroke();
         context.fill();
       }

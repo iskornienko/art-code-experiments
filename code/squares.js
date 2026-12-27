@@ -1,7 +1,8 @@
 import SimplexNoise from "simplex-noise";
 export const rule = "Halve the width of each successive ring of eyes.";
 export const parameter = { label: "Eye size", min: 90, max: 230, initial: 180 };
-export default function draw({ context, rng, detail = 180 }) {
+export const physics = "Magnetic attraction";
+export default function draw({ context, rng, time = 0, detail = 180 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
@@ -31,6 +32,18 @@ export default function draw({ context, rng, detail = 180 }) {
       context.save();
       var r = margin + margin * 0.7;
       var c = margin + margin * 0.7;
+      if (time) {
+        const point = context.getTransform();
+        const unit = Math.hypot(point.a, point.b);
+        const dx =
+            (context.canvas.width / 2 - point.e) / unit +
+            118 * Math.cos(time * 1.4),
+          dy =
+            (context.canvas.height / 2 - point.f) / unit + 145 * Math.sin(time);
+        const length = Math.hypot(dx, dy) + 12;
+        r += (margin * 1.3 * dx) / length;
+        c += (margin * 1.3 * dy) / length;
+      }
       context.translate(r, c);
       context.fillStyle = clr[Math.floor(clr.length * random())];
       context.beginPath();

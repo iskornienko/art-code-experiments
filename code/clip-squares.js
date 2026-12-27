@@ -1,7 +1,13 @@
 import SimplexNoise from "simplex-noise";
-export const rule =
-  "Clip parallel strokes to circular windows in a square lattice.";
-export default function draw({ context, rng }) {
+export const rule = "Clip circles, squares and triangles to individual tiles.";
+export const physics = "Gravity and rebound";
+export const parameter = {
+  label: "Tiles per side",
+  min: 2,
+  max: 14,
+  initial: 5,
+};
+export default function draw({ context, rng, time = 0, detail = 5 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
@@ -19,7 +25,7 @@ export default function draw({ context, rng }) {
       "#b4ccce",
       "#315741",
     ];
-    var numSquares = 5;
+    var numSquares = detail;
     var border = 20;
     context.lineWidth = 4;
     var squareWidth = (width - border * 2) / numSquares;
@@ -30,6 +36,12 @@ export default function draw({ context, rng }) {
         let region = new Path2D();
         region.rect(0, 0, squareWidth, squareWidth);
         context.clip(region);
+        if (time) {
+          const phase = (time * 0.75 + x * 0.17 + y * 0.23) % 1;
+          const rise = 4 * phase * (1 - phase);
+          context.translate(squareWidth * 0.15, squareWidth * 0.3 * (1 - rise));
+          context.scale(0.7, 0.7);
+        }
         context.fillStyle = clr[Math.floor(clr.length * random())];
         var z = Math.floor(random() * 6) + 1;
         if (z == 1) {

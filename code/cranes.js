@@ -1,115 +1,61 @@
-import SimplexNoise from "simplex-noise";
-export const rule = "Intersect diagonal braces between paired steel uprights.";
-export default function draw({ context, rng }) {
-  let clr;
-
-  var rr = rng;
-  function random() {
-    var simplex = new SimplexNoise(rr);
-    var r = simplex.noise2D(6, 0.9);
-    return Math.abs(r);
+export const rule =
+  "Brace each mast with alternating diagonals. Longer cables make slower pendulums.";
+export const parameter = {
+  label: "Cable length",
+  min: 50,
+  max: 185,
+  initial: 115,
+};
+export const physics = "Suspended loads";
+export default function draw({ context: c, rng, time = 0, detail = 115 }) {
+  c.fillStyle = "#7dabda";
+  c.fillRect(0, 0, 500, 500);
+  c.strokeStyle = "#15242e";
+  c.lineWidth = 2;
+  function truss(length, width) {
+    c.beginPath();
+    c.rect(0, 0, length, width);
+    c.moveTo(0, 0);
+    const count = Math.ceil(length / width);
+    for (let i = 1; i <= count; i++)
+      c.lineTo((length * i) / count, (i % 2) * width);
+    c.stroke();
   }
-  const width = 500,
-    height = 500;
-  {
-    function line_intersect(x1, y1, x2, y2, x3, y3, x4, y4) {
-      var ua,
-        ub,
-        denom = (y4 - y3) * (x2 - x1) - (x4 - x3) * (y2 - y1);
-      if (denom == 0) {
-        return null;
-      }
-      ua = ((x4 - x3) * (y1 - y3) - (y4 - y3) * (x1 - x3)) / denom;
-      ub = ((x2 - x1) * (y1 - y3) - (y2 - y1) * (x1 - x3)) / denom;
-      return {
-        x: x1 + ua * (x2 - x1),
-        y: y1 + ua * (y2 - y1),
-        seg1: ua >= 0 && ua <= 1,
-        seg2: ub >= 0 && ub <= 1,
-      };
-    }
-    function drawCrossStitch(lp, rightPole, leftPole, clr) {
-      var np;
-      var x = 0;
-      context.beginPath();
-      context.moveTo(width, 0);
-      context.lineTo(lp.x, lp.y);
-      while (true) {
-        var inL = x % 2 == 0 ? rightPole : leftPole;
-        var inT =
-          x % 2 == 0
-            ? [
-                [lp.x, lp.y],
-                [lp.x + bW, lp.y - bW],
-              ]
-            : [
-                [lp.x, lp.y],
-                [lp.x - bW, lp.y - bW],
-              ];
-        np = line_intersect(
-          inL[0][0],
-          inL[0][1],
-          inL[1][0],
-          inL[1][1],
-          inT[0][0],
-          inT[0][1],
-          inT[1][0],
-          inT[1][1],
-        );
-        if (Math.abs(np.y) > ht) break;
-        context.lineTo(lp.x, lp.y);
-        context.lineTo(np.x, np.y);
-        lp = np;
-        x = x + 1;
-      }
-      context.lineTo(width, width);
-      var clr = [
-        "#7dabda",
-        "#e4c2d0",
-        "#2c7c4c",
-        "#648cac",
-        "#b4ccce",
-        "#315741",
-      ];
-      context.fillStyle = clr[Math.floor(clr.length * random())];
-      context.fill();
-    }
-    var rr = [];
-    var dd = [];
-    var b = 10;
-    var x = b;
-    while (x < width) {
-      var r = 10 + random() * 30;
-      rr.push(r);
-      dd.push(rr.reduce((partialSum, a) => partialSum + a, 0) * 2 + b - r);
-      x += r;
-    }
-    for (var x = 0; x < dd.length - 1; x++) {
-      context.save();
-      context.translate(dd[x] - rr[x] / 2 - 20, 0);
-      var ht = width;
-      var bW = 100;
-      rng();
-      clr = x % 2 == 0 ? "#fff" : "#000";
-      drawCrossStitch(
-        { x: 0, y: 0 },
-        [
-          [0, 0],
-          [0, 70],
-        ],
-        [
-          [rr[x], 0],
-          [rr[x], 70],
-        ],
-        clr,
-      );
-      context.restore();
-    }
-
-    context.fillStyle = "#3C3C3B";
-    context.fillRect(0, 0, width, 20);
-    context.fillRect(0, 0, 20, height);
-    context.fillRect(0, width - 20, height, 20);
-    context.fillRect(width - 20, 0, 20, height);
+  for (let i = 0; i < 3; i++) {
+    const x = 70 + 165 * i,
+      top = 64 + i * 72 + rng() * 45;
+    c.save();
+    c.translate(x, top);
+    c.rotate(Math.PI / 2);
+    truss(500 - top, 18);
+    c.restore();
+    c.save();
+    c.translate(x - 54, top - 16);
+    truss(179, 16);
+    c.restore();
+    c.beginPath();
+    c.moveTo(x - 54, top - 16);
+    c.lineTo(x - 10, top - 55);
+    c.lineTo(x + 125, top - 16);
+    c.stroke();
+    c.fillStyle = "#15242e";
+    c.fillRect(x - 55, top - 16, 27, 24);
+    const length = detail * (0.68 + rng() * 0.5);
+    // Small-angle pendulum, in canvas units per second squared.
+    const angle = time
+      ? 0.22 * Math.sin(time * Math.sqrt(680 / length) + i)
+      : 0;
+    const hook = x + 83 + length * Math.sin(angle),
+      y = top + length * Math.cos(angle);
+    c.beginPath();
+    c.moveTo(x + 83, top);
+    c.lineTo(hook, y);
+    c.stroke();
+    c.fillStyle = ["#f8cb48", "#f8653f", "#f1faf5"][i];
+    c.fillRect(hook - 19, y, 38, 27);
+    c.strokeRect(hook - 19, y, 38, 27);
   }
+  c.strokeStyle = "#3c3c3b";
+  c.lineWidth = 20;
+  c.strokeRect(10, 10, 480, 480);
 }

@@ -1,13 +1,14 @@
 import SimplexNoise from "simplex-noise";
 export const rule = "Recursively split the available land into smaller plots.";
-export default function draw({ context, rng }) {
-  var rr = rng;
+export const physics = "Heat expansion";
+export const parameter = { label: "Smallest lot", min: 4, max: 21, initial: 4 };
+export default function draw({ context, rng, time = 0, detail = 4 }) {
+  const noise = (next) => new SimplexNoise(next).noise2D(6, 0.9);
   function random() {
-    var simplex = new SimplexNoise(rr);
-    var r = simplex.noise2D(6, 0.9);
+    const r = rng.noise ? rng.noise(noise) : noise(rng);
     return Math.abs(r);
   }
-  var minD = 4;
+  var minD = detail;
   function recDraw(context, sX, sY, tW, tH) {
     if (tW < minD || tH < minD) return;
     var w = Math.max(minD, tW * random());
@@ -21,7 +22,14 @@ export default function draw({ context, rng }) {
     } else {
       var clrs = ["#2292A4", "#0F0A0A"];
       context.fillStyle = clrs[Math.floor(clrs.length * random())];
-      context.fillRect(sX + 2, sY + 2, w - 4, h - 4);
+      const inset = time
+        ? Math.min(
+            w / 2,
+            h / 2,
+            2 + 1.9 * Math.sin(time * 2 - sX * 0.018 - sY * 0.015),
+          )
+        : 2;
+      context.fillRect(sX + inset, sY + inset, w - 2 * inset, h - 2 * inset);
     }
     if (rng() > 0.5) {
       recDraw(context, sX + w, sY + 0, tW - w, tH);

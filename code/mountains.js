@@ -2,7 +2,14 @@ import SimplexNoise from "simplex-noise";
 import tinycolor from "tinycolor2";
 import math from "../src/vector.js";
 export const rule = "Cut the tips off a broken ridge using unit vectors.";
-export default function draw({ context, rng }) {
+export const physics = "Parallax through the foothills";
+export const parameter = {
+  label: "Peak variation",
+  min: 0,
+  max: 80,
+  initial: 30,
+};
+export default function draw({ context, rng, time = 0, detail = 30 }) {
   let z;
 
   var rr = rng;
@@ -58,13 +65,16 @@ export default function draw({ context, rng }) {
     var h = 150;
     var l = 150;
     var variance = 0.3;
-    var peakVar = 30;
+    var peakVar = detail;
     var c = ["#97F9F9", "#A4DEF9", "#C1E0F7", "#CFBAE1", "#C59FC9"];
     c = ["#F2F6D0", "#D0E1D4", "#D9D2B6", "#E4BE9E", "#71697A"];
     for (var x = 9; x < 25; x++) {
       context.save();
       var offset = (x % 2 ? -1 * l : 0) + Math.abs(random()) * -1 * 100;
-      context.translate(offset, x * 25);
+      context.translate(
+        offset - (time ? 2.5 * (x - 8) * (1 - Math.cos(time * 0.6)) : 0),
+        x * 25,
+      );
       z = ((14 - x) / 20) * 100;
       z = z < 0 ? 0 : z;
       context.fillStyle = tinycolor(

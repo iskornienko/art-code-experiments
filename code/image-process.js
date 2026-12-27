@@ -2,11 +2,14 @@ import tinycolor from "tinycolor2";
 export const rule =
   "Sample a generated sunset and turn each tile by its brightness.";
 export const parameter = { label: "Tile size", min: 5, max: 40, initial: 12 };
-export default function draw({ context, rng, detail = 12 }) {
+export const physics = "Refraction in the shallows";
+export default function draw({ context, rng, time = 0, detail = 12 }) {
   const width = 500,
     height = 500;
   {
-    const ctx = document.createElement("canvas").getContext("2d");
+    const ctx = document
+      .createElement("canvas")
+      .getContext("2d", { willReadFrequently: true });
     ctx.canvas.width = ctx.canvas.height = 500;
     ctx.fillStyle = "#518aa1";
     ctx.fillRect(0, 0, 500, 500);
@@ -39,6 +42,14 @@ export default function draw({ context, rng, detail = 12 }) {
         context.fillStyle = c.saturate(30).toString();
         context.save();
         context.translate(x * pxD + pxD / 2, y * pxD + pxD / 2);
+        if (time && y * pxD >= 270) {
+          const phase = x * 0.43 + y * 0.8 - 3 * time;
+          context.translate(
+            pxD * 0.26 * Math.sin(phase),
+            pxD * 0.18 * Math.cos(phase),
+          );
+          context.rotate(0.5 * Math.cos(phase));
+        }
         context.rotate(Math.PI * (c.getBrightness() / 255));
         context.fillRect(0 - pxD / 2 + 1, 0 - pxD / 2 + 1, pxD - 2, pxD - 2);
         context.restore();

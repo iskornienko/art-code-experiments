@@ -1,6 +1,13 @@
 import SimplexNoise from "simplex-noise";
 export const rule = "Scatter fine rays between two radii around a flower head.";
-export default function draw({ context, rng }) {
+export const physics = "Gusts on seed heads";
+export const parameter = {
+  label: "Stem count",
+  min: 15,
+  max: 180,
+  initial: 110,
+};
+export default function draw({ context, rng, time = 0, detail = 110 }) {
   var random = rng;
   function random() {
     var simplex = new SimplexNoise(random);
@@ -29,6 +36,10 @@ export default function draw({ context, rng }) {
         var rad = radLow + random() * (radHigh - radLow);
         var ang = random() * Math.PI * 2;
         var x = rad * Math.cos(ang);
+        if (time)
+          x +=
+            ((rad * rad) / 1600) *
+            (Math.sin(2 * time + ang * 0.4) + 0.35 * Math.sin(5 * time + ang));
         var y = rad * Math.sin(ang);
         context.save();
         context.translate(originX, originY);
@@ -48,7 +59,7 @@ export default function draw({ context, rng }) {
       radLow,
       width / 2,
       height / 2,
-      110,
+      detail,
       "#ffc100",
       function (x, y) {
         drawPuf(

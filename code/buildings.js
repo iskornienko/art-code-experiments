@@ -2,7 +2,14 @@ import SimplexNoise from "simplex-noise";
 import tinycolor from "tinycolor2";
 export const rule =
   "Stack narrow facades at random offsets inside a common frame.";
-export default function draw({ context, rng }) {
+export const physics = "Wind shear";
+export const parameter = {
+  label: "Floor spacing",
+  min: 16,
+  max: 52,
+  initial: 30,
+};
+export default function draw({ context, rng, time = 0, detail = 30 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
@@ -19,9 +26,14 @@ export default function draw({ context, rng }) {
     context.strokeStyle = "red";
     context.fillStyle = "#aaa";
     function drawBuilding(v) {
+      context.save();
+      const shear = time
+        ? 0.045 * Math.sin(1.6 * time + v * 0.02) * (1 - v / 500)
+        : 0;
+      context.transform(1, 0, shear, 1, -height * shear, 0);
       var h = border + rng() * (width - border * 2);
       var w = 90 + v / 3;
-      var g = 30 + v / 6;
+      var g = detail + v / 6;
       context.fillStyle = tinycolor("#000")
         .lighten(Math.min(80 - (v / height) * 100, 30))
         .toString();
@@ -44,6 +56,7 @@ export default function draw({ context, rng }) {
         }
         context.restore();
       }
+      context.restore();
     }
     drawBuilding(30);
     drawBuilding(170);

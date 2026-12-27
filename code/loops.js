@@ -1,6 +1,13 @@
 import SimplexNoise from "simplex-noise";
 export const rule = "Connect horizontal strokes with a pair of circular turns.";
-export default function draw({ context, rng }) {
+export const physics = "Pulse in a flexible pipe";
+export const parameter = {
+  label: "Elbow radius",
+  min: 8,
+  max: 40,
+  initial: 20,
+};
+export default function draw({ context, rng, time = 0, detail = 20 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
@@ -30,7 +37,10 @@ export default function draw({ context, rng }) {
     var ll = [];
     for (var x = 0; x < 15; x++) {
       var l = 20 + random() * 80;
-      var r = 20;
+      var r = detail;
+      if (time)
+        context.lineWidth =
+          8 + 6 * Math.pow((1 + Math.cos(time * 4 - x * 0.8)) / 2, 5);
       ll.push(l);
       context.strokeStyle = clrz[Math.floor(clrz.length * rng())];
       context.moveTo(0, 0);

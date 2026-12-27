@@ -1,6 +1,13 @@
 import SimplexNoise from "simplex-noise";
 export const rule = "Turn the necklace study into angular pendants.";
-export default function draw({ context, rng }) {
+export const physics = "Orbital drift";
+export const parameter = {
+  label: "Pendant span",
+  min: 8,
+  max: 44,
+  initial: 30,
+};
+export default function draw({ context, rng, time = 0, detail = 30 }) {
   let y;
 
   var rr = rng;
@@ -23,7 +30,7 @@ export default function draw({ context, rng }) {
     var b = 40;
     var x = b;
     while (x < width) {
-      var r = 2 + random() * 30;
+      var r = 2 + random() * detail;
       rr.push(r);
       dd.push(rr.reduce((partialSum, a) => partialSum + a, 0) * 2 + b - r);
       x += r;
@@ -42,6 +49,7 @@ export default function draw({ context, rng }) {
         );
         if (d > rr[a] * 2) {
           context.save();
+          if (time) context.rotate(time * 0.3 * (100 / dd[a]) ** 1.5);
           context.translate(x, y);
           context.rotate(theta + Math.PI * 3);
           context.beginPath();

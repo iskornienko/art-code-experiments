@@ -1,5 +1,7 @@
 export const rule = "Outline adjoining triangles in sampled colours.";
-export default function draw({ context, rng }) {
+export const physics = "Coupled oscillators";
+export const parameter = { label: "Amplitude", min: 20, max: 100, initial: 60 };
+export default function draw({ context, rng, time = 0, detail = 60 }) {
   let mid;
 
   const width = 500,
@@ -21,7 +23,7 @@ export default function draw({ context, rng }) {
     context.lineWidth = 2;
     context.save();
     context.translate(15, width / 2);
-    var r = 60;
+    var r = detail;
     context.fillStyle = "#b7e8eb";
     context.fillRect(0, 1 - r / 4, width, r / 2);
     context.fillStyle = "rgba(252,192,38,.25)";
@@ -29,7 +31,7 @@ export default function draw({ context, rng }) {
     var last = [0, 0];
     var current;
     for (var x = 0; x < width / 10; x++) {
-      current = [x * 20, r * 5 * Math.cos(x * 100)];
+      current = [x * 20, r * 5 * Math.cos(x * 100 + time * (1.2 + x * 0.013))];
       mid = [(last[0] - current[0]) / 2, (last[1] - current[1]) / 2];
       context.strokeStyle = clr[Math.floor(clr.length * rng())];
       context.beginPath();

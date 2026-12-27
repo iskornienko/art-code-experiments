@@ -2,7 +2,9 @@ import SimplexNoise from "simplex-noise";
 import tinycolor from "tinycolor2";
 export const rule =
   "Vary the weight and colour of six-sided outlines around a common centre.";
-export default function draw({ context, rng }) {
+export const physics = "Resonant shells";
+export const parameter = { label: "Shell count", min: 5, max: 50, initial: 32 };
+export default function draw({ context, rng, time = 0, detail = 32 }) {
   let wD, hD;
 
   var rr = rng;
@@ -42,7 +44,7 @@ export default function draw({ context, rng }) {
     var c = ["rgb(188,11,45)", "rgb(0,38,99)"];
     w = 40 + random() * 30;
     h = 60 + random() * 30;
-    for (var x = 0; x < 50; x++) {
+    for (var x = 0; x < detail; x++) {
       wD = 1 + 0.8 * x + random() * 0.9;
       hD = 1 + 0.3 * x + random() * 0.9;
       context.strokeStyle = tinycolor(
@@ -50,7 +52,8 @@ export default function draw({ context, rng }) {
       )
         .lighten((x / 35) * 100)
         .toString();
-      dT(context, w * wD, h * hD);
+      const compression = time ? 1 + 0.18 * Math.sin(3 * time - x * 0.47) : 1;
+      dT(context, w * wD * compression, (h * hD) / compression);
     }
     context.restore();
     context.fillStyle = "#3C3C3B";

@@ -2,7 +2,14 @@ import SimplexNoise from "simplex-noise";
 import tinycolor from "tinycolor2";
 export const rule =
   "Lighten tilted tiles as their distance to the centre falls.";
-export default function draw({ context, rng }) {
+export const physics = "Radial pressure wave";
+export const parameter = {
+  label: "Field radius",
+  min: 80,
+  max: 340,
+  initial: 200,
+};
+export default function draw({ context, rng, time = 0, detail = 200 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
@@ -35,7 +42,7 @@ export default function draw({ context, rng }) {
           Math.pow(xPos + pxD - width / 2, 2) +
             Math.pow(yPos + pxD - width / 2, 2),
         );
-        var w = 200;
+        var w = detail;
         var s = 25;
         if (d > w) {
           d = w;
@@ -47,6 +54,8 @@ export default function draw({ context, rng }) {
           xPos + ((w - d) / w) * random() * s,
           yPos + ((w - d) / w) * random() * s,
         );
+        if (time)
+          context.rotate(0.52 * Math.sin(d * 0.06 - time * 4) * (1 - d / w));
         if (d < w) {
           context.rotate(Math.PI * 2 + ((w - d) / w) * Math.PI * random());
         }

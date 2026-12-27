@@ -1,5 +1,12 @@
 export const rule = "Cross diagonal braces between tapering rails.";
-export default function draw({ context, rng }) {
+export const physics = "Cantilever sway";
+export const parameter = {
+  label: "Mast height",
+  min: 70,
+  max: 220,
+  initial: 160,
+};
+export default function draw({ context, rng, time = 0, detail = 160 }) {
   const width = 500,
     height = 500;
   {
@@ -63,7 +70,16 @@ export default function draw({ context, rng }) {
     for (var z = 0; z < 5; z++) {
       context.save();
       context.translate(60 + 90 * z, cut);
-      var ht = 60 + rng() * 160;
+      var ht = 60 + rng() * detail;
+      if (time)
+        context.transform(
+          1,
+          0,
+          (0.07 * Math.sin(time * 3 - z * 0.7) * ht) / 220,
+          1,
+          0,
+          0,
+        );
       var bW = 20;
       var tW = bW - bW * rng();
 

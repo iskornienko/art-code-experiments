@@ -1,5 +1,12 @@
 export const rule = "Interrupt a field of angled strokes with drifting light.";
-export default function draw({ context, rng }) {
+export const physics = "Cloud drift and reed drag";
+export const parameter = {
+  label: "Reed length",
+  min: 25,
+  max: 90,
+  initial: 50,
+};
+export default function draw({ context, rng, time = 0, detail = 50 }) {
   const width = 500,
     height = 500;
   {
@@ -13,7 +20,7 @@ export default function draw({ context, rng }) {
     context.fillStyle = tikiCol[0];
     context.fillRect(0, 0, height, height);
     var tikiWidth = 5;
-    var tikiLength = 50;
+    var tikiLength = detail;
     var grd = context.createLinearGradient(0, height, 0, 0);
     grd.addColorStop(1, "rgb(56,128,172)");
     grd.addColorStop(0, "rgb(34,130,130)");
@@ -37,7 +44,10 @@ export default function draw({ context, rng }) {
         var a = 13 - rng() * 26;
         var l = 5 - rng() * 10;
         var c = tikiCol[Math.floor(rng() * tikiCol.length)];
-        context.rotate((a * Math.PI) / 180);
+        context.rotate(
+          (a * Math.PI) / 180 +
+            (time ? 0.2 * Math.sin(time * 2 - x * 0.07 + ty * 0.01) : 0),
+        );
         context.fillStyle = c;
         context.fillRect(tikiWidth / 2, 0, tikiWidth, tikiLength + l);
         context.restore();
@@ -49,7 +59,7 @@ export default function draw({ context, rng }) {
       var r = 10 - rng() * 20;
       var h = 10 - rng() * 20;
       context.arc(
-        (height / 3) * 2 + index,
+        (height / 3) * 2 + index + (time ? 36 * Math.sin(time * 0.44) : 0),
         height / 4 + h,
         20 + r,
         0,

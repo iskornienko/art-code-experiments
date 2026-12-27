@@ -6,7 +6,8 @@ export const parameter = {
   max: 60,
   initial: 30,
 };
-export default function draw({ context, rng, detail = 30 }) {
+export const physics = "Solar arc";
+export default function draw({ context, rng, time = 0, detail = 30 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
@@ -26,7 +27,14 @@ export default function draw({ context, rng, detail = 30 }) {
     context.fillStyle = "black";
     context.fillRect(0, 0, width, width);
     var grd = context.createLinearGradient(0, 500, 0, 0);
-    grd.addColorStop(0, "red");
+    if (time) {
+      const altitude = Math.sin(time * 0.47);
+      grd.addColorStop(0, altitude > 0 ? "#eb381a" : "#342658");
+      grd.addColorStop(
+        0.62,
+        "hsl(" + (210 + altitude * 32) + " 70% " + (68 + altitude * 24) + "%)",
+      );
+    } else grd.addColorStop(0, "red");
     grd.addColorStop(1, "white");
     context.fillStyle = grd;
     context.strokeStyle = "black";
@@ -78,6 +86,21 @@ export default function draw({ context, rng, detail = 30 }) {
     }
     context.lineTo(width, 0);
     context.fill();
+    if (time) {
+      context.save();
+      context.clip();
+      context.fillStyle = "#ffce48";
+      context.beginPath();
+      context.arc(
+        250 - 170 * Math.cos(time * 0.47),
+        280 - 180 * Math.sin(time * 0.47),
+        33,
+        0,
+        Math.PI * 2,
+      );
+      context.fill();
+      context.restore();
+    }
     context.fillStyle = "#3C3C3B";
     context.fillRect(0, 0, width, 20);
     context.fillRect(0, 0, 20, height);

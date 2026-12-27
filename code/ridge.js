@@ -1,6 +1,13 @@
 import SimplexNoise from "simplex-noise";
 export const rule = "Trace a jagged contour across a rotated plane.";
-export default function draw({ context, rng }) {
+export const physics = "Windblown snow";
+export const parameter = {
+  label: "Ridge spacing",
+  min: 3,
+  max: 14,
+  initial: 8,
+};
+export default function draw({ context, rng, time = 0, detail = 8 }) {
   let dy, nx, ny;
 
   var rr = rng;
@@ -22,7 +29,7 @@ export default function draw({ context, rng }) {
 
     context.save();
     while (y < width) {
-      dy = border + random() * border * 8;
+      dy = border + random() * border * detail;
       nx = x - dy + dy * 2 * random();
       ny = y + dy;
       context.fillStyle = "#eee";
@@ -49,6 +56,15 @@ export default function draw({ context, rng }) {
       y = ny;
     }
     context.restore();
+    if (time) {
+      context.fillStyle = "#fff";
+      for (let i = 0; i < 190; i++) {
+        const speed = 27 + (i % 7) * 7;
+        const py = (i * 89 + speed * time) % 500,
+          px = (i * 131 + speed * time * 0.7 + 12 * Math.sin(time + i)) % 500;
+        context.fillRect(px, py, 1 + (i % 3), 1 + (i % 3));
+      }
+    }
     context.fillStyle = "#3C3C3B";
     context.fillRect(0, 0, width, border);
     context.fillRect(0, 0, border, height);

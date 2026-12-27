@@ -1,6 +1,8 @@
 import SimplexNoise from "simplex-noise";
 export const rule = "Repeat a short angular stroke along a measured grid.";
-export default function draw({ context, rng }) {
+export const physics = "Vanes in a travelling gust";
+export const parameter = { label: "Grid pitch", min: 20, max: 72, initial: 40 };
+export default function draw({ context, rng, time = 0, detail = 40 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
@@ -15,7 +17,7 @@ export default function draw({ context, rng }) {
     context.lineWidth = 2;
     context.fillRect(0, 0, width, width);
     context.save();
-    var space = 40;
+    var space = detail;
     var b = [0, 9];
     for (var x = 0; x < width / space; x++) {
       for (var y = 0; y < width / space; y++) {
@@ -28,6 +30,8 @@ export default function draw({ context, rng }) {
           ];
         context.save();
         context.translate(x * space, y * space);
+        if (time)
+          context.rotate(0.72 * Math.sin(2.5 * time - 0.55 * x - 0.25 * y));
         context.beginPath();
         context.moveTo(0, 0);
         context.lineTo(space / 3, space / 6);
@@ -49,6 +53,8 @@ export default function draw({ context, rng }) {
           ];
         context.save();
         context.translate(x * space - space / 2, y * space - space / 20);
+        if (time)
+          context.rotate(0.72 * Math.sin(2.5 * time - 0.55 * x - 0.25 * y));
         context.beginPath();
         context.moveTo(0, 0);
         context.lineTo(space / 3, 1 - space / 6);

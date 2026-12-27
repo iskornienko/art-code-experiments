@@ -1,18 +1,24 @@
 import SimplexNoise from "simplex-noise";
 import tinycolor from "tinycolor2";
 export const rule = "Keep pollen grains outside a protected central disk.";
-export default function draw({ context, rng }) {
-  var rr = rng;
+export const physics = "Vortex around a disk";
+export const parameter = {
+  label: "Core radius",
+  min: 25,
+  max: 110,
+  initial: 52,
+};
+export default function draw({ context, rng, time = 0, detail = 52 }) {
+  const noise = (next) => new SimplexNoise(next).noise2D(6, 0.9);
   function random() {
-    var simplex = new SimplexNoise(rr);
-    var r = simplex.noise2D(6, 0.9);
+    const r = rng.noise ? rng.noise(noise) : noise(rng);
     return r;
   }
   const width = 500,
     height = 500;
   {
     var maxRadius = 350;
-    var minRadius = 52;
+    var minRadius = detail;
     context.save();
     context.translate(width / 2 + random() * 50, height / 2 + random() * 50);
     context.fillStyle = tinycolor("rgb(157,215,233)").lighten(10).toString();
@@ -35,6 +41,10 @@ export default function draw({ context, rng }) {
       }
       if (d * random() < 1) {
         context.fillStyle = "rgb(231,204,75)";
+        if (time) {
+          a += time * 1.7 * (minRadius / d) ** 1.6;
+          d += Math.min(6, d - minRadius - 3) * Math.sin(time * 2 + x);
+        }
         context.fillRect(d * Math.cos(a), d * Math.sin(a), 2, 2);
       }
     }

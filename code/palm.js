@@ -1,6 +1,8 @@
 import SimplexNoise from "simplex-noise";
 export const rule = "Rotate fine strokes along the length of a frond.";
-export default function draw({ context, rng }) {
+export const physics = "Frond bending";
+export const parameter = { label: "Fronds", min: 3, max: 32, initial: 15 };
+export default function draw({ context, rng, time = 0, detail = 15 }) {
   let x;
 
   var rr = rng;
@@ -15,11 +17,17 @@ export default function draw({ context, rng }) {
     function drawLeaf() {
       context.beginPath();
       context.moveTo(0, 0);
-      context.lineTo(0, 220);
+      const bend = time
+        ? 32 *
+          Math.cos(ang) *
+          (Math.sin(time * 2 + ang * 0.2) + 0.3 * Math.sin(time * 4))
+        : 0;
+      context.quadraticCurveTo(0, 110, bend, 220);
       context.stroke();
       for (x = 0; x < 22; x++) {
         context.save();
-        context.translate(0, x * 10);
+        context.translate(bend * (x / 22) ** 2, x * 10);
+        context.rotate(-Math.atan((bend * x) / 2420));
         var len = 100 - x * 4 - random() * 8;
         context.beginPath();
         context.moveTo(0, 0);
@@ -43,7 +51,7 @@ export default function draw({ context, rng }) {
     context.fill();
     context.save();
     context.translate(width / 2, width / 2);
-    for (var i = 0; i < 15; i++) {
+    for (var i = 0; i < detail; i++) {
       context.save();
       var ang = Math.PI * 2 * rng();
       if (ang > (90 * Math.PI) / 180 && ang < (270 * Math.PI) / 180)

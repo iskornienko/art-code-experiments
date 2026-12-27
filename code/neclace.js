@@ -1,6 +1,8 @@
 import SimplexNoise from "simplex-noise";
 export const rule = "String circles of different radii along a path.";
-export default function draw({ context, rng }) {
+export const physics = "Pendulums of different lengths";
+export const parameter = { label: "Bead radius", min: 6, max: 50, initial: 30 };
+export default function draw({ context, rng, time = 0, detail = 30 }) {
   let y;
 
   var rr = rng;
@@ -23,7 +25,7 @@ export default function draw({ context, rng }) {
     var b = 20;
     var x = b;
     while (x < width) {
-      var r = 2 + random() * 30;
+      var r = 2 + random() * detail;
       rr.push(r);
       dd.push(rr.reduce((partialSum, a) => partialSum + a, 0) * 2 + b - r);
       x += r;
@@ -44,6 +46,8 @@ export default function draw({ context, rng }) {
           context.save();
           context.beginPath();
           context.fillStyle = c + (width - dd[a] + 30) / width + ")";
+          if (time)
+            context.rotate(0.14 * Math.sin(time * Math.sqrt(700 / dd[a])));
           context.arc(x, y, rr[a], 0, Math.PI * 2, false);
           context.fill();
           context.closePath();

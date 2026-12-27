@@ -2,9 +2,17 @@
 
 Remix 31 short canvas experiments. Each began as a sketch made in 45 minutes or less.
 
+**Project history** · Ivan Kornienko built the original 2022 project before using generative AI. The current edition was cleaned up and expanded with AI assistance.
+
 ![Form Studies running in Chromium](preview.png)
 
 Pick a print in the index. Change the seed, hue or geometry, copy the edition URL, then export a 3000 × 3000 PNG. **View source** opens the exact drawing module.
+
+## Set a study in motion
+
+Check **Physics** for the motion named beside it. Each piece has its own drawing rule, from cable pendulums in Cranes to a travelling pressure wave in Hole. The motion is an artistic model, with time measured in seconds. Turn it off to recover the same still. An exported PNG captures the current frame. A shared URL restarts the motion with the same seed. Choosing a study resets every control.
+
+Try the cable length in Cranes, the number of fronds in Palm or the core radius in Vase Pollen. Every study exposes one geometry control alongside the common print settings.
 
 ## Run locally
 
@@ -19,9 +27,9 @@ Open [localhost on port 4173](http://127.0.0.1:4173). The static build also work
 
 ### Make a study
 
-Copy [the starter](examples/orbit.js) to `code/orbit.js` and restart the build. Each file exports a short `rule` and a default drawing function receiving `{ context, rng, detail }`. To add a study-specific slider, export a `parameter` with `label`, `min`, `max` and `initial` as in [Splits](code/splits.js). Draw in a 500-unit square. The host supplies a seeded Alea stream, paper, hue, scaling, rotation and export resolution. File names become URL identifiers. Keep the historical spellings for existing links.
+Copy [the starter](examples/orbit.js) to `code/orbit.js` and restart the build. Each file exports a short `rule` and a default drawing function receiving `{ context, rng, detail, time }`. To add a study-specific slider, export a `parameter` with `label`, `min`, `max` and `initial` as in [Splits](code/splits.js). Export a short `physics` label for animated studies and keep `time = 0` as the static drawing. Draw in a 500-unit square. The host supplies a seeded Alea stream, paper, hue, scaling, rotation and export resolution. File names become URL identifiers. Keep the historical spellings for existing links.
 
-`?study=splits&seed=24&zoom=100&angle=0&hue=0&paper=%23faf8ec` opens the orange and blue partition shown above. The gallery draws thumbnails from the same code. Several studies use fixed geometry, so changing the seed alone may leave a print unchanged. Browser rasterizers can differ at the edges.
+`?study=splits&seed=24&zoom=100&angle=0&hue=0&paper=%23ffffff` opens the orange and blue partition shown above. The gallery draws thumbnails from the same code. Several studies use fixed geometry, so changing the seed alone may leave a print unchanged. Browser rasterizers can differ at the edges.
 
 The missing photo in Image Process is now a generated sun over water. Mountains imports [vector helpers](src/vector.js). The original rendered prints are in [images](images).
 

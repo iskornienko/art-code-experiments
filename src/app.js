@@ -6,6 +6,9 @@ const names = Object.keys(pieces);
 const query = new URLSearchParams(location.search);
 let name = names.includes(query.get("study")) ? query.get("study") : "splits";
 function configure() {
+  $("#effect").textContent = pieces[name].physics || "";
+  $("#motion").hidden = !pieces[name].physics;
+
   $("#parameter")?.remove();
   const p = pieces[name].parameter;
   if (!p) return;
@@ -25,18 +28,44 @@ function configure() {
 configure();
 for (const input of form.elements)
   if (query.has(input.name)) {
+    if (input.type === "checkbox") {
+      input.checked = query.get(input.name) === "1";
+      continue;
+    }
     input.value = query.get(input.name);
     if (!input.value || !input.validity.valid) input.value = input.defaultValue;
   }
-function render(canvas, size, id, options = {}) {
-  const {
-    seed = 24,
-    angle = 0,
-    zoom = 100,
-    hue = 0,
-    paper = "#faf8ec",
-  } = options;
-  const layer = document.createElement("canvas");
+// During playback, replay the original random sequence. Sampling noise can
+// involve hundreds of random draws per mark, particularly in the pollen study.
+function sequence(seed) {
+  const source = Alea(String(seed)),
+    values = [];
+  let position = 0;
+  function sample(fn) {
+    if (position === values.length) values.push(fn(source));
+    return values[position++];
+  }
+  function rng() {
+    return sample((next) => next());
+  }
+  rng.noise = sample;
+  return () => {
+    position = 0;
+    return rng;
+  };
+}
+const layers = new WeakMap();
+function render(
+  canvas,
+  size,
+  id,
+  options = {},
+  time = 0,
+  rng = Alea(String(options.seed ?? 24)),
+) {
+  const { angle = 0, zoom = 100, hue = 0, paper = "#ffffff" } = options;
+  const layer = layers.get(canvas) || document.createElement("canvas");
+  layers.set(canvas, layer);
   layer.width = layer.height = canvas.width = canvas.height = size;
   const context = layer.getContext("2d");
   context.translate(size / 2, size / 2);
@@ -45,7 +74,8 @@ function render(canvas, size, id, options = {}) {
   context.translate(-250, -250);
   pieces[id].default({
     context,
-    rng: Alea(String(seed)),
+    rng,
+    time,
     detail: options.detail === undefined ? undefined : Number(options.detail),
   });
   const output = canvas.getContext("2d");
@@ -55,6 +85,30 @@ function render(canvas, size, id, options = {}) {
   output.drawImage(layer, 0, 0);
 }
 const settings = () => Object.fromEntries(new FormData(form));
+let frame,
+  elapsed = 0;
+function play() {
+  cancelAnimationFrame(frame);
+  elapsed = 0;
+  const options = settings(),
+    surface = $("#print");
+  if (!options.physics) {
+    render(surface, 1000, name, options);
+    return;
+  }
+  const rewind = sequence(options.seed);
+  let previous = performance.now();
+  function tick(now) {
+    const delta = now - previous;
+    if (delta >= 1000 / 30) {
+      previous = now;
+      elapsed += Math.min(delta, 100) / 1000;
+      render(surface, 1000, name, options, elapsed, rewind());
+    }
+    frame = requestAnimationFrame(tick);
+  }
+  tick(previous + 34);
+}
 function update() {
   $("#number").textContent =
     "Nº " +
@@ -63,7 +117,7 @@ function update() {
     names.length;
   $("h1").textContent = name.replaceAll("-", " ");
   $("p").textContent = pieces[name].rule;
-  render($("#print"), 1000, name, settings());
+  play();
   history.replaceState(
     null,
     "",
@@ -81,6 +135,7 @@ for (const id of names) {
   $("nav").append(b);
   render(c, 260, id);
   b.onclick = () => {
+    form.reset();
     name = id;
     configure();
     update();
@@ -110,7 +165,7 @@ $("#share").onclick = async () => {
 $("#save").onclick = () => {
   const c = document.createElement("canvas"),
     a = document.createElement("a");
-  render(c, 3000, name, settings());
+  render(c, 3000, name, settings(), elapsed);
   c.toBlob((blob) => {
     a.href = URL.createObjectURL(blob);
     a.download = name + "-" + settings().seed + ".png";

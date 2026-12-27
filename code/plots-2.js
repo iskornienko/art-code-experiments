@@ -1,14 +1,20 @@
 import SimplexNoise from "simplex-noise";
 export const rule =
   "Fill nearly square plots with circles, switching colour at a radial threshold.";
-export default function draw({ context, rng }) {
-  var rr = rng;
+export const physics = "Ripples from the centre";
+export const parameter = {
+  label: "Smallest lot",
+  min: 6,
+  max: 28,
+  initial: 10,
+};
+export default function draw({ context, rng, time = 0, detail = 10 }) {
+  const noise = (next) => new SimplexNoise(next).noise2D(6, 0.9);
   function random() {
-    var simplex = new SimplexNoise(rr);
-    var r = simplex.noise2D(6, 0.9);
+    const r = rng.noise ? rng.noise(noise) : noise(rng);
     return Math.abs(r);
   }
-  var minD = 10;
+  var minD = detail;
   function recDraw(context, sX, sY, tW, tH) {
     if (tW < minD || tH < minD) return;
     var w = Math.max(minD, tW * random());
@@ -21,7 +27,13 @@ export default function draw({ context, rng }) {
         context.fillStyle = "#95A472";
       }
       context.beginPath();
-      context.arc(sX + w / 2, sY + h / 2, (h / 2) * 0.9, 0, Math.PI * 2);
+      context.arc(
+        sX + w / 2,
+        sY + h / 2,
+        (h / 2) * (time ? 0.66 + 0.32 * Math.cos(d * 0.1 - time * 4) : 0.9),
+        0,
+        Math.PI * 2,
+      );
       context.fill();
     } else {
       if (w > h) {

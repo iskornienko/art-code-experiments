@@ -6,7 +6,8 @@ export const parameter = {
   max: 120,
   initial: 60,
 };
-export default function draw({ context, rng, detail = 60 }) {
+export const physics = "Hydraulic pressure";
+export default function draw({ context, rng, time = 0, detail = 60 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
@@ -24,9 +25,17 @@ export default function draw({ context, rng, detail = 60 }) {
       var l2 = r < 0 ? x / 2 : MIN_DIMENTION + (r - s);
       return [l1, l2];
     }
+    let piston = 0;
     function divide(context, w, h, cols) {
       context.fillStyle = cols[Math.floor(random() * cols.length)];
       if (Math.floor(Math.min(w, h) - MIN_DIMENTION) / MIN_DIMENTION < 0.1) {
+        context.save();
+        if (time) {
+          const stroke = 0.22 * (1 - Math.cos(2.4 * time - piston++ * 0.62));
+          if (w > h) context.translate(w * stroke, 0);
+          else context.translate(0, h * stroke);
+          context.scale(w > h ? 1 - stroke : 1, w > h ? 1 : 1 - stroke);
+        }
         context.fillRect(5, 5, w - 10, h - 10);
         context.fillStyle = "#042A2B";
         context.beginPath();
@@ -34,6 +43,7 @@ export default function draw({ context, rng, detail = 60 }) {
         context.lineTo(w - 19, h - 4);
         context.lineTo(w - 4, h - 19);
         context.fill();
+        context.restore();
       } else {
         if (random() < 0.5) {
           var sp = split(w);

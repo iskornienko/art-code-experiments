@@ -1,7 +1,14 @@
 import SimplexNoise from "simplex-noise";
 export const rule =
   "Repeat one off-centre junction across a five-by-five grid.";
-export default function draw({ context, rng }) {
+export const physics = "Elastic lattice";
+export const parameter = {
+  label: "Cells per side",
+  min: 3,
+  max: 16,
+  initial: 5,
+};
+export default function draw({ context, rng, time = 0, detail = 5 }) {
   var rr = rng;
   function random() {
     var simplex = new SimplexNoise(rr);
@@ -11,7 +18,7 @@ export default function draw({ context, rng }) {
   const width = 500,
     height = 500;
   {
-    var numSquares = 5;
+    var numSquares = detail;
     var border = 20;
     context.lineWidth = 4;
     var squareWidth = (width - border * 2) / numSquares;
@@ -23,6 +30,10 @@ export default function draw({ context, rng }) {
       for (var y = 0; y < numSquares; y++) {
         context.save();
         context.translate(y * squareWidth + 20, x * squareWidth + 20);
+        if (time) {
+          xP = squareWidth * (0.5 + 0.36 * Math.sin(time * 2 + x * 0.8));
+          yP = squareWidth * (0.5 + 0.36 * Math.cos(time * 1.6 + y * 0.8));
+        }
         context.beginPath();
         context.moveTo(vInt, 0);
         context.lineTo(xP, yP);

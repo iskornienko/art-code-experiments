@@ -1,7 +1,8 @@
 import SimplexNoise from "simplex-noise";
 export const rule = "Walk a triangular lattice one segment at a time.";
 export const parameter = { label: "Step length", min: 4, max: 50, initial: 20 };
-export default function draw({ context, rng, detail = 20 }) {
+export const physics = "Tension along a chain";
+export default function draw({ context, rng, time = 0, detail = 20 }) {
   var random = rng;
   var lineLength = detail;
   const width = 500,
@@ -42,6 +43,7 @@ export default function draw({ context, rng, detail = 20 }) {
       }
       lx = x;
       ly = y;
+      if (time) x += 1.7 * Math.sin(3 * time - z * 0.2);
       context.lineTo(x, y);
       context.translate(x, y);
     }

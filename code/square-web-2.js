@@ -2,13 +2,14 @@ import SimplexNoise from "simplex-noise";
 import tinycolor from "tinycolor2";
 export const rule =
   "Pick a fresh junction inside every tile while keeping edge connections aligned.";
-export default function draw({ context, rng }) {
+export const physics = "Vibrating junctions";
+export const parameter = { label: "Node radius", min: 1, max: 9, initial: 5 };
+export default function draw({ context, rng, time = 0, detail = 5 }) {
   let circleRad, squareSize, color, d;
 
-  var rr = rng;
+  const noise = (next) => new SimplexNoise(next).noise2D(6, 0.9);
   function random() {
-    var simplex = new SimplexNoise(rr);
-    var r = simplex.noise2D(6, 0.9);
+    const r = rng.noise ? rng.noise(noise) : noise(rng);
     return Math.abs(r);
   }
   const width = 500,
@@ -25,7 +26,7 @@ export default function draw({ context, rng }) {
     var numSquares = 20;
     var border = 20;
     context.lineWidth = 2;
-    circleRad = 5;
+    circleRad = detail;
     squareSize = 5;
     var squareWidth = (width - border * 2) / numSquares;
     var hInt = random() * squareWidth;
@@ -39,6 +40,13 @@ export default function draw({ context, rng }) {
         var offY = y * squareWidth + 20;
         context.save();
         context.translate(offY, offX);
+        if (time) {
+          const mode =
+            Math.sin((Math.PI * x) / numSquares) *
+            Math.sin((Math.PI * y) / numSquares);
+          xP += 7 * mode * Math.sin(5 * time);
+          yP += 7 * mode * Math.cos(4 * time);
+        }
         color = clr[Math.floor(clr.length * random())];
         context.fillStyle = color;
         context.strokeStyle = tinycolor(color).lighten(10).toString();

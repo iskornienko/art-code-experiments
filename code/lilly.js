@@ -1,7 +1,15 @@
 import SimplexNoise from "simplex-noise";
 
-export const rule = "Repeat a petal around a common axis.";
-export default function draw({ context, rng }) {
+export const rule =
+  "Place shallow ellipses closer together as they recede toward the horizon.";
+export const physics = "Buoyancy on a swell";
+export const parameter = {
+  label: "Pad width",
+  min: 45,
+  max: 140,
+  initial: 100,
+};
+export default function draw({ context, rng, time = 0, detail = 100 }) {
   let z;
 
   var rr = rng;
@@ -47,10 +55,22 @@ export default function draw({ context, rng }) {
     context.strokeStyle = "#000";
     var rows = 10;
     for (var x = 0; x < rows; x++) {
-      z = width / 3 - 3.5 * Math.log(x) * (((width / 3) * 2) / rows) + 280;
+      z =
+        width / 3 -
+        3.5 * Math.log(Math.max(0.1, x)) * (((width / 3) * 2) / rows) +
+        280;
       context.save();
       context.translate(width / 2 + random() * (rows - x) * 30, z);
-      var r1 = 2 + (1 - x / rows) * 100;
+      if (time) {
+        const phase = time * 2 - z * 0.032;
+        const depth = 1 - x / rows;
+        context.translate(
+          11 * depth * Math.cos(phase),
+          8 * depth * Math.sin(phase),
+        );
+        context.rotate(0.07 * Math.cos(phase));
+      }
+      var r1 = 2 + (1 - x / rows) * detail;
       var r2 = (1 - x / rows) * 16;
       var bh = 2 + (1 - x / rows) * 10;
       drawLilly(context, r1, r2, bh);

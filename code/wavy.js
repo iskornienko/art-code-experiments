@@ -1,11 +1,11 @@
 import SimplexNoise from "simplex-noise";
 export const rule = "Draw successive lines towards shifting targets.";
 export const parameter = { label: "Line count", min: 5, max: 80, initial: 20 };
-export default function draw({ context, rng, detail = 20 }) {
-  var rr = rng;
+export const physics = "Standing waves";
+export default function draw({ context, rng, time = 0, detail = 20 }) {
+  const noise = (next) => new SimplexNoise(next).noise2D(6, 0.9);
   function random() {
-    var simplex = new SimplexNoise(rr);
-    var r = simplex.noise2D(6, 0.9);
+    const r = rng.noise ? rng.noise(noise) : noise(rng);
     return r;
   }
   const width = 500,
@@ -53,7 +53,14 @@ export default function draw({ context, rng, detail = 20 }) {
         if (x - width) {
           yLoc += yLoc > target ? -1 : 1;
         }
-        context.lineTo(x, yLoc);
+        const envelope = Math.max(
+          0,
+          1 - ((x - 250) ** 2 + (target - 250) ** 2) / 155 ** 2,
+        );
+        context.lineTo(
+          x,
+          yLoc + 12 * envelope * Math.sin(x * 0.08) * Math.sin(4 * time),
+        );
       }
       context.stroke();
     }

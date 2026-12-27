@@ -1,6 +1,13 @@
 import tinycolor from "tinycolor2";
 export const rule = "Arrange chairs by translating and rotating a single plan.";
-export default function draw({ context, rng }) {
+export const physics = "Spring-return swivels";
+export const parameter = {
+  label: "Chair radius",
+  min: 7,
+  max: 15,
+  initial: 10,
+};
+export default function draw({ context, rng, time = 0, detail = 10 }) {
   const random = rng;
   function roundRect(ctx, x, y, width, height, radius, fill, stroke) {
     if (typeof stroke === "undefined") {
@@ -42,7 +49,7 @@ export default function draw({ context, rng }) {
   }
 
   {
-    var chairRadius = 10;
+    var chairRadius = detail;
     function drawChair(context, chairX, chairY, rotation) {
       var cols = ["#EE4266", "#3BCEAC", "#0EAD69"];
       var tFill = "#333";
@@ -56,6 +63,10 @@ export default function draw({ context, rng }) {
       context.save();
       context.translate(chairX, chairY);
       context.rotate(rotation);
+      if (time) {
+        const elapsed = (time + chairX / 150 + chairY / 200) % 4;
+        context.rotate(1.8 * Math.exp(-1.5 * elapsed) * Math.sin(6 * elapsed));
+      }
       context.fillStyle = bFill;
       context.beginPath();
       context.arc(0, 0, chairRadius, 0, 2 * Math.PI);

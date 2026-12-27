@@ -1,6 +1,13 @@
 export const rule =
   "Reverse the direction of evenly spaced diagonal strokes at the centre line.";
-export default function draw({ context, rng }) {
+export const physics = "Shear across a fold";
+export const parameter = {
+  label: "Line spacing",
+  min: 8,
+  max: 42,
+  initial: 20,
+};
+export default function draw({ context, rng, time = 0, detail = 20 }) {
   const width = 500,
     height = 500;
   {
@@ -8,29 +15,36 @@ export default function draw({ context, rng }) {
     context.fillStyle = "white";
     context.fillRect(0, 0, width, width);
     for (var x = 0; x < width; x++) {
-      if (x % 20 == 0) {
+      if (x % detail == 0) {
         context.moveTo(0, x);
         context.lineTo(width, width + x);
         context.stroke();
       }
     }
     for (var x = 0; x < width / 2; x++) {
-      if (x % 20 == 0) {
+      if (x % detail == 0) {
         context.moveTo(x, 0);
-        context.lineTo(width / 2, width / 2 - x);
+        context.lineTo(
+          width / 2 +
+            (time ? 22 * Math.sin((width / 2 - x) * 0.025 - time * 3) : 0),
+          width / 2 - x,
+        );
         context.stroke();
       }
     }
     for (var x = 0; x < width / 2; x++) {
-      if (x % 20 == 0) {
-        context.moveTo(width / 2, x - 10);
+      if (x % detail == 0) {
+        context.moveTo(
+          width / 2 + (time ? 22 * Math.sin(x * 0.025 - time * 3) : 0),
+          x - 10,
+        );
         context.lineTo(width, x - width / 2);
         context.stroke();
       }
     }
     context.fillStyle = "grey";
     for (var x = 0; x < width / 2; x++) {
-      if (x % 20 == 0) {
+      if (x % detail == 0) {
         context.moveTo(width / 2 + x, width / 2);
         context.lineTo(width / 2 + width + x, width / 2 - width);
         context.lineTo(width / 2 + width + x, width / 2 + width);
